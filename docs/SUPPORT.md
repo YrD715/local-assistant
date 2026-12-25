@@ -28,3 +28,5 @@ Advanced settings startup failures, strict JSON probe results and existing-local
 ## Windows integration errors
 
 Use Windows integration > Install / remove integration. If registration fails, capture Support report (SHELL_INTEGRATION_INSTALL_FAILED / SHELL_INTEGRATION_REMOVE_FAILED). Partial owned entries may remain; use the remove operation and retry. Do not delete unrelated registry keys. The support log also records HOTKEY_REGISTRATION_FAILED (another app may own that combination), HOTKEY_SETUP_FAILED, FOREGROUND_LOOKUP_FAILED, FOREGROUND_TARGET_FAILED and IPC_REQUEST_REJECTED. Paths and clipboard text are excluded. Record which action failed and whether it was a file, directory, background or shortcut. Right-click Show more options may be necessary on Windows 11.
+
+Local inspection adds TARGET_INSPECTION_FAILED, SHORTCUT_INSPECTION_FAILED, INSPECTION_SCOPE_SKIPPED and INSPECTION_WORKER_FAILED. A completed model request may report evidence count and limit count only. Evidence excerpts, filenames, full paths and questions are not stored in logs. If a preview fails, record target type (not private file contents) and use Support report.

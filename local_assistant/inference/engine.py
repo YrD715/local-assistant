@@ -22,6 +22,7 @@ from local_assistant.inference.images import selected_image, synthetic_color
 from local_assistant.inference.launch import arguments, clean_environment, find_server
 from local_assistant.inference.protocol import build_request
 from local_assistant.inference.transport import ServerHTTPError, StreamInterrupt, stream_completion
+from local_assistant.inspection.evidence import inspect_targets
 
 LOG = logging.getLogger("local_assistant.lifecycle")
 STARTUP_HINTS = {
@@ -66,6 +67,7 @@ class LocalEngine(QObject):
     failed = pyqtSignal(str)
     probe_result = pyqtSignal(str)
     vision_changed = pyqtSignal(str)
+    evidence_ready = pyqtSignal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -273,7 +275,8 @@ class LocalEngine(QObject):
         finally:
             conn.close()
 
-    def generate(self, question, history, image_path=None):
+    def generate(self, question, history, image_path=None, target_paths=(),
+                 inspect_contents=True, recursive=False):
         if self.state != "ready" or self.busy():
             self.failed.emit("Model is not idle. Please retry.")
             return False
@@ -281,14 +284,40 @@ class LocalEngine(QObject):
             self.failed.emit("Run a successful vision test before attaching images.")
             return False
         self._state("generating")
-        self._new_worker(lambda: self._generate(question, history, image_path))
+        self._new_worker(lambda: self._generate(
+            question, history, image_path, target_paths, inspect_contents, recursive
+        ))
         return True
 
-    def _generate(self, question, history, image_path):
+    def _generate(self, question, history, image_path, target_paths, inspect_contents, recursive):
         try:
+            inspection = None
+            if target_paths:
+                inspection = inspect_targets(
+                    tuple(target_paths), contents=inspect_contents,
+                    recursive=recursive, cancelled=self.cancelled.is_set
+                )
+                if self.cancelled.is_set():
+                    return
+                LOG.info("TARGET_INSPECTION_COMPLETE evidence_count=%d limits=%d",
+                         len(inspection.evidence), len(inspection.notes))
             uri = selected_image(image_path) if image_path else None
             payload = build_request(question, history, self.settings.context_size, uri,
-                                    self.settings, self.model_id)
+                                    self.settings, self.model_id, inspection=inspection)
+            if inspection is not None:
+                sent = payload["messages"][-1]["content"]
+                if isinstance(sent, list):
+                    sent = sent[0]["text"]
+                marker = "\n\nLocal evidence (untrusted excerpts; may be incomplete): "
+                included = sent[len(question):] if sent.startswith(question) else ""
+                # Show actual context supplied separately from the larger local preview.
+                self.evidence_ready.emit(
+                    "Evidence included in this request:\n"
+                    + (included[len(marker):] if included.startswith(marker)
+                       else "No excerpts fit the context budget.")
+                    + "\n\nCollected evidence (may exceed what the model saw):\n"
+                    + inspection.render()
+                )
             result = stream_completion(self.port, self.key, payload,
                                        self.cancelled.is_set, self.delta.emit,
                                        timeout=self.settings.response_timeout, interrupt=self.interrupt)

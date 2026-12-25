@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-Planning baseline accepted. Phase 1 Windows CI and development frozen smoke build passed. Phase 2 implementation is present, verification pending; Phase 3 initial inference is implemented. Phase 4 initial integration is implemented; Phases 5–12 remain pending; keep this file current with actual commits and verification. The target is the full product, not a minimal chatbot.
+Planning baseline accepted. Phase 1 Windows CI and development frozen smoke build passed. Phase 2 implementation is present, verification pending; Phase 3 initial inference is implemented. Phase 4 initial integration is implemented; Phase 5 initial inspection is implemented; Phases 6–12 remain pending; keep this file current with actual commits and verification. The target is the full product, not a minimal chatbot.
 
 | Phase | Scope | Exit criteria |
 |---|---|---|
@@ -40,11 +40,17 @@ Build packaged smoke artifacts early (phases 2–3 onward) to surface Qt, subpro
 - Added explicit synthetic two-color vision probe, bounded user-selected image attachments, text benchmark, server-reported token metrics when available, and loopback fake HTTP streaming tests. Windows CI 51822700516 and frozen smoke 51822700585 passed; real hardware verification pending.
 - Still pending: actual CPU/GPU model smoke tests, native tool capability tests, full fake process lifecycle integration, remote TLS connection profiles, stronger projector compatibility rules, additional hardware settings, tokenizer-based budget, process orphan recovery and real server slot-release validation. Phase 3 is not accepted.
 
-- Advanced inference follow-up: validated batch, microbatch, KV cache, flash attention, mmap, reasoning, sampling, max output and timeout preferences; explicit text-only mode; existing single-model loopback connection (key held in memory); strict JSON probe; socket cancellation separate from unload. Windows tests 51823355560 passed; frozen smoke and real server verification pending. Remaining limitations are not closed by this commit.
+- Advanced inference follow-up: validated batch, microbatch, KV cache, flash attention, mmap, reasoning, sampling, max output and timeout preferences; explicit text-only mode; existing single-model loopback connection (key held in memory); strict JSON probe; socket cancellation separate from unload. Windows tests 51823355560 and frozen smoke 51823355590 passed; real server verification pending. Remaining limitations are not closed by this commit.
 
 ## Phase 4 progress (initial Windows integration)
 
 - Explicit install/refresh and remove UI, classic per-user file/folder/background verbs, Desktop and Start menu shortcuts using Windows special folders, frozen initial copy to stable LocalAppData location, source-tree launcher, ownership markers and conflict guards.
 - Configurable global hotkey while running, read-only foreground executable lookup, tray open/hide/quit and private clipboard draft. Existing-instance requests focus the workspace. Integration work runs off the GUI thread.
 - Static Explorer verbs use Single selection; multi-item drag/drop remains available. Shortcut resolution and application metadata are Phase 5. Registration and clipboard tests use isolated test locations; no live Explorer integration test yet.
-- Pending: CI for this commit, actual Windows right-click/background/foreground behavior, second-process/manual testing, redirected folders, complete installer wizard, executable replacement and full uninstall (Phase 12). Native Windows 11 primary context menu remains optional. No claims of release readiness.
+- Windows tests 51823967779 passed; frozen build 51823967808 was running at last check. Pending: actual Windows right-click/background/foreground behavior, second-process/manual testing, redirected folders, complete installer wizard, executable replacement and full uninstall (Phase 12). Native Windows 11 primary context menu remains optional. No claims of release readiness.
+
+## Phase 5 progress (initial inspection)
+
+- Deterministic selected-target scope gate, bounded metadata/excerpts, folder sampling with optional limited recursion, raw Windows shortcut target and executable version resources, nearby documentation and limited Office/ODF/ZIP readers.
+- No-model inspection preview, automatic evidence gathering before inference, small-context evidence prioritization, latest supplied evidence view and contextual question drafts. Evidence is not yet persistent; read-only scope remains mandatory.
+- Added synthetic tests for scope, redaction, bounded previews and prompt evidence. CI and actual Windows application verification pending. Further file readers (including PDF/OCR), installed software inventory/adapters, search, isolation hardening and source persistence remain pending. Phase 5 is not accepted.

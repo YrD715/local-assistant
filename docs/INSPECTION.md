@@ -1,0 +1,17 @@
+# Initial local inspection
+
+Phase 5 begins with deterministic evidence collection, not a model-driven file browser. Selected local targets are the only roots. On Ask, Python gathers metadata and limited excerpts before calling llama-server. Inspect targets shows the same bounded collection without a model. Last evidence displays the actual context supplied and the broader collection for the latest request in memory; source records are not yet persistent. Quick actions fill a question for user review.
+
+## Initial scope
+- Files: type, size, path and bounded excerpts of common plain text, code, CSV, JSON, XML, YAML, logs and configuration files; unknown formats receive metadata only.
+- Folders: immediate children by default, optional limited recursion (500 entries, depth 3, approximately six seconds between filesystem operations), sampled names and extension counts, explicit incomplete coverage.
+- Windows shortcuts: raw IShellLink path via IPersistFile, no Resolve or invocation, inspect only a validated local target. Internet shortcuts report only HTTP(S) hostname without opening it. Packaged/shell targets may be unresolved.
+- EXE/DLL: file version resource (product, description, company, versions), containing directory and at most three obvious named local documentation files. This is not proof of publisher authenticity or a full installed-app inventory.
+- DOCX, ODT, XLSX, PPTX, ODS and ODP: bounded ZIP XML excerpts; no macros, formulas evaluated, external relationships, extraction or embedded objects. XLSX reads a few sheet XML files and cached cell values, not a full spreadsheet; presentation preview limited to five slides. ZIP: names and sizes only. PDF/OCR and deeper file parsing are still pending.
+- At most 12 targets and 48 evidence entries; text reads capped at 64 KiB and excerpts at 5,000 characters. Archive size, member count and XML size are limited. DTD/entity declarations rejected.
+
+Scope gate rejects network/device paths, mapped network drives on Windows, alternate streams, known credential paths, symlinks and reparse points. Folder children with those properties are skipped. Best-effort redaction excludes obvious credential assignments and token patterns. These checks are not a sandbox or a complete secret detector; concurrent filesystem changes and blocking filesystem operations still require stronger isolation. Never execute inspected content. Content checkbox allows metadata-only inspection; optional recursion is off by default. A user-selected local shortcut authorizes inspection of its recorded local target, not arbitrary links inside it. Evidence remains local and is never included in support reports. Saved answers may contain evidence-derived text; use private sessions when needed.
+
+The prompt builder prioritizes identity and question-matching excerpts within a conservative byte budget, then prior messages. Evidence is encoded as untrusted data; model has no file execution or tool authority. Small models can still invent facts or citations, so inspect the actual supplied evidence. A source label is scoped to the latest request until the provenance database is implemented.
+
+Remaining work: PDF and hardened parser isolation, installed software registry inventory and version matching, generic and specific app adapters, richer folder search/metadata, document search and citations persistence, tests of real shortcuts and apps. Hardware/desktop verification is deferred.

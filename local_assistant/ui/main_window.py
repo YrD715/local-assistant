@@ -7,6 +7,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QFont, QTextCursor
 from PyQt6.QtWidgets import (
     QApplication,
+    QCheckBox,
     QDialog,
     QFileDialog,
     QHBoxLayout,
@@ -34,6 +35,7 @@ from local_assistant.core.support import event
 from local_assistant.core.targets import TargetRequest
 from local_assistant.inference.engine import LocalEngine
 from local_assistant.ui.foundation import FoundationWindow
+from local_assistant.ui.inspection_dialog import InspectionDialog
 from local_assistant.ui.integration_dialog import IntegrationDialog
 from local_assistant.ui.settings_dialog import SettingsDialog
 from local_assistant.ui.support_dialog import SupportDialog
@@ -42,12 +44,12 @@ from local_assistant.windows.hotkey import Hotkey
 HELP = """Local Assistant — offline help
 
 • Open a file or folder using the buttons, drag it into the window, or start
-  run.bat --target "C:\\path\\to\\file". Selected paths are recorded as context;
-  they are not opened, executed, or analyzed at this stage.
+  run.bat --target "C:\\path\\to\\file". Selected targets are inspected read-only
+  when asking or using Inspect targets. Nothing is executed.
 • Saved sessions and questions survive restarts. A private session keeps
   questions and selected paths in memory only; closing its tab discards them.
 • Settings lets you choose a GGUF and prepare CPU/GPU and context preferences.
-  Use Load model and Ask to generate local answers. Test vision before attaching\n  an image for a single question. Other selected files are not read yet.
+  Use Load model and Ask to generate local answers. Test vision before attaching\n  an image for a single question. Target evidence is gathered automatically.
 • Diagnostics checks Python, Qt, SQLite and llama-server on PATH. Support report
   collects local error codes and traceback locations. Review it before sharing.
 • Data is stored under your Windows local application data folder. SQLite is
@@ -59,8 +61,9 @@ HELP = """Local Assistant — offline help
   Right-click a single item, or drag several items into the workspace.
 • The global hotkey (default Ctrl+Alt+A) selects the foreground executable when
   available while the assistant is running. Hide to tray keeps it running.
-• Shortcut resolution, detailed application inspection, web research and indexing
-  are later phases.
+• Inspect targets previews local evidence without a model. File excerpts and
+  nearby app documentation can be disabled; recursive folder sampling is opt-in.
+• Web research and persistent knowledge indexing are later phases.
 """
 
 
@@ -73,6 +76,7 @@ class SessionPage(QWidget):
         self.private_questions: list[str] = []
         self.private_messages: list[tuple[str, str]] = []
         self.image_path = None
+        self.last_evidence = ""
         layout = QVBoxLayout(self)
         target = QLabel("Selected target(s):" if session.paths else "General assistance")
         layout.addWidget(target)
@@ -83,10 +87,41 @@ class SessionPage(QWidget):
             layout.addWidget(paths)
         status = QLabel(
             ("Private session • " if session.private else "Saved session • ")
-            + "Selected paths are labels only; file contents are not inspected yet."
+            + "Local evidence is collected when asking; no files are executed."
         )
         status.setWordWrap(True)
         layout.addWidget(status)
+        self.inspect_contents = QCheckBox("Include selected file excerpts and nearby app docs")
+        self.inspect_contents.setChecked(True)
+        self.recursive = QCheckBox("Sample subfolders (limited)")
+        self.inspect_contents.setEnabled(bool(session.paths))
+        self.recursive.setEnabled(bool(session.paths))
+        layout.addWidget(self.inspect_contents)
+        layout.addWidget(self.recursive)
+        evidence_controls = QHBoxLayout()
+        inspect_button = QPushButton("Inspect targets…")
+        inspect_button.clicked.connect(self.preview_targets)
+        inspect_button.setEnabled(bool(session.paths))
+        evidence_controls.addWidget(inspect_button)
+        self.evidence_button = QPushButton("Last evidence…")
+        self.evidence_button.setEnabled(False)
+        self.evidence_button.clicked.connect(self.show_evidence)
+        evidence_controls.addWidget(self.evidence_button)
+        evidence_controls.addStretch()
+        layout.addLayout(evidence_controls)
+        if session.paths:
+            quick = QHBoxLayout()
+            for label, prompt in (
+                ("What is this?", "What is this selected item and what is it used for?"),
+                ("What should I know?", "What should a beginner know about this selected item?"),
+                ("Teach me", "Give me a beginner-friendly guide to this selected item."),
+                ("Troubleshoot", "What safe troubleshooting steps should I know for this item?"),
+                ("Summarize", "Summarize the available local evidence about this selection."),
+            ):
+                control = QPushButton(label)
+                control.clicked.connect(lambda checked=False, q=prompt: self.composer.setPlainText(q))
+                quick.addWidget(control)
+            layout.addLayout(quick)
         self.history = QPlainTextEdit()
         self.history.setReadOnly(True)
         self.history.setAccessibleName("Recorded questions")
@@ -111,6 +146,28 @@ class SessionPage(QWidget):
         button.clicked.connect(self.save_question)
         layout.addWidget(button)
         self.refresh()
+
+    def preview_targets(self):
+        if self.session.paths:
+            InspectionDialog(self.session.paths, self.inspect_contents.isChecked(),
+                             self.recursive.isChecked(), self).exec()
+
+    def set_evidence(self, report):
+        self.last_evidence = report
+        self.evidence_button.setEnabled(bool(report))
+
+    def show_evidence(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Last request evidence (memory only)")
+        dialog.resize(780, 580)
+        layout = QVBoxLayout(dialog)
+        text = QPlainTextEdit(self.last_evidence)
+        text.setReadOnly(True)
+        layout.addWidget(text)
+        close = QPushButton("Close")
+        close.clicked.connect(dialog.accept)
+        layout.addWidget(close)
+        dialog.exec()
 
     def attach_image(self):
         path, _ = QFileDialog.getOpenFileName(
@@ -187,6 +244,7 @@ class MainWindow(QMainWindow):
         self.engine.failed.connect(self.model_error)
         self.engine.probe_result.connect(self.show_probe_result)
         self.engine.vision_changed.connect(self.show_vision_status)
+        self.engine.evidence_ready.connect(self.show_request_evidence)
         self.setWindowTitle("Local Assistant")
         self.resize(1050, 680)
         self.setAcceptDrops(True)
@@ -417,11 +475,19 @@ class MainWindow(QMainWindow):
         if page.composer.toPlainText():
             return
         self.active_page = page
-        if not self.engine.generate(question, history, image_path):
+        page.set_evidence("")
+        if not self.engine.generate(
+            question, history, image_path, page.session.paths,
+            page.inspect_contents.isChecked(), page.recursive.isChecked()
+        ):
             self.active_page = None
             return
         page.clear_image()
         page.history.appendPlainText("\nAssistant: ")
+
+    def show_request_evidence(self, report):
+        if self.active_page is not None:
+            self.active_page.set_evidence(report)
 
     def stream_text(self, text):
         if self.active_page is not None:

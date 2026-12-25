@@ -2,7 +2,7 @@
 
 A free, local-first Windows desktop AI tutor, research assistant and searchable knowledge base. Right-click a file, folder or application shortcut to ask questions about it, or open the desktop launcher to explore saved knowledge. Local Assistant gathers relevant evidence before asking a local model to explain it.
 
-**Status: Phase 3 initial local inference implemented; hardware verification pending.** Phase 1 Windows tests and frozen smoke build passed. Phase 2 frozen build passed; its CI test-ID issue is addressed. The workspace includes local model loading, text streaming and support reporting. Explicit image attachments after a successful synthetic vision test and a text benchmark are implemented; real model verification is pending. Initial Explorer integration is implemented; indexing and web research are not yet available.
+**Status: Phase 5 initial target inspection implemented; hardware verification pending.** Phase 1 Windows tests and frozen smoke build passed. Phase 2 frozen build passed; its CI test-ID issue is addressed. The workspace includes local model loading, text streaming and support reporting. Explicit image attachments after a successful synthetic vision test and a text benchmark are implemented; real model verification is pending. Initial Explorer integration is implemented; indexing and web research are not yet available.
 
 ## Planned capabilities
 
@@ -48,9 +48,9 @@ Run `.\test.bat` for lint/tests, `.\run.bat --doctor` for runtime readiness, or 
 
 ### Current workspace
 
-Open files or folders, drag local selections into the window, create saved or private sessions, record questions, adjust preferences and use offline Help and Diagnostics. Use Settings, Load model and Ask selected session to send a question to a managed local model; Save question only records it. Selected targets are not inspected yet. Saved data lives under `%LOCALAPPDATA%\LocalAssistant` and is not encrypted. Private session content remains in memory.
+Open files or folders, drag local selections into the window, create saved or private sessions, record questions, adjust preferences and use offline Help and Diagnostics. Use Settings, Load model and Ask selected session to send a question to a managed local model; Save question only records it. Selected targets are inspected read-only when asking or using Inspect targets. Saved data lives under `%LOCALAPPDATA%\LocalAssistant` and is not encrypted. Private session content remains in memory.
 
-For development testing, `.\run.bat --target "C:\path\to\file"` sends a selected path to the existing assistant instance; `--private` opens an ephemeral session. Explorer registration is a later phase. An explicit `--data-dir` selects an isolated development profile. No third-party app or selected file is executed.
+For development testing, `.\run.bat --target "C:\path\to\file"` sends a selected path to the existing assistant instance; `--private` opens an ephemeral session. Explorer registration is available through Windows integration. An explicit `--data-dir` selects an isolated development profile. No third-party app or selected file is executed.
 
 ### Error collection
 
@@ -64,4 +64,8 @@ Advanced Settings includes batch, KV cache, sampling, memory mapping, reasoning 
 
 ### Windows integration (development)
 
-After updating, rerun setup.bat to install pywin32. Open the normal workspace, then **Windows integration > Install / remove integration** and choose Install / refresh. On Windows 11, right-click a single file or folder (or folder/desktop background) and choose Local Assistant, under Show more options if needed. Desktop and Start menu shortcuts open the workspace. While the app is running, Ctrl+Alt+A selects the foreground executable where accessible; change or disable the shortcut in Settings. Hide to tray keeps the app available. Clipboard assistance opens a private draft and does not automatically send it to a model. Actual Explorer behavior and hardware tests are pending. Remove integration retains the app and knowledge. Shortcut resolution and application-specific evidence are not implemented yet.
+After updating, rerun setup.bat to install pywin32. Open the normal workspace, then **Windows integration > Install / remove integration** and choose Install / refresh. On Windows 11, right-click a single file or folder (or folder/desktop background) and choose Local Assistant, under Show more options if needed. Desktop and Start menu shortcuts open the workspace. While the app is running, Ctrl+Alt+A selects the foreground executable where accessible; change or disable the shortcut in Settings. Hide to tray keeps the app available. Clipboard assistance opens a private draft and does not automatically send it to a model. Actual Explorer behavior and hardware tests are pending. Remove integration retains the app and knowledge. Initial raw shortcut resolution and executable metadata are implemented; deeper application adapters remain pending.
+
+### Local target evidence
+
+Open or right-click a target, then use Inspect targets for an offline preview or Ask selected session for an AI answer using collected evidence. The content checkbox controls excerpts, and recursive folder sampling is optional. Last evidence shows the latest request's evidence in memory. Supported previews include common text/code/config formats, limited Office/ODF documents and ZIP listing; PDF/OCR and detailed app adapters are pending. See [inspection limits](docs/INSPECTION.md).

@@ -1,5 +1,11 @@
 # Changelog
 
+## Phase 5 — initial local target inspection
+
+- Read-only local evidence, bounded folder and document previews, shortcut and executable metadata, quick action drafts, evidence-aware inference and offline preview.
+- Scope checks and support events; real Windows target tests and remaining readers/adapters pending.
+
+
 ## Phase 4 — initial Windows integration
 
 - Explicit per-user Explorer verbs, Desktop/Start shortcuts, stable initial frozen executable copy, source-tree launcher, ownership guards and integration removal.
