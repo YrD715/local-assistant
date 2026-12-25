@@ -1,0 +1,46 @@
+name: Windows development build
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'local_assistant/**'
+      - 'requirements*.txt'
+      - 'LocalAssistant.spec'
+      - 'build.bat'
+      - '.github/workflows/build-windows.yml'
+permissions:
+  contents: read
+jobs:
+  smoke-build:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          architecture: x64
+      - name: Setup
+        shell: cmd
+        run: setup.bat
+      - name: Build
+        shell: cmd
+        run: build.bat
+      - name: Launch frozen development smoke test
+        shell: pwsh
+        run: |
+          $report = Join-Path $PWD 'smoke-report.json'
+          $process = Start-Process -FilePath '.\dist\LocalAssistant.exe' -ArgumentList @('--smoke-report', ('"' + $report + '"')) -PassThru
+          if (-not $process.WaitForExit(120000)) {
+            Stop-Process -Id $process.Id -Force
+            throw 'Frozen application timed out'
+          }
+          if ($process.ExitCode -ne 0 -or -not (Test-Path $report)) { throw 'Frozen smoke test failed' }
+          Get-Content $report
+          if (-not (Get-Content $report -Raw | ConvertFrom-Json).ok) { throw 'Runtime checks failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: development-smoke-report
+          path: smoke-report.json

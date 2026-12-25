@@ -1,0 +1,28 @@
+name: Windows tests
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          architecture: x64
+      - name: Run the actual setup script
+        shell: cmd
+        run: setup.bat
+      - name: Lint and test
+        shell: cmd
+        run: test.bat
+      - name: Run diagnostics
+        shell: cmd
+        run: run.bat --doctor

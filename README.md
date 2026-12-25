@@ -2,7 +2,7 @@
 
 A free, local-first Windows desktop AI tutor, research assistant and searchable knowledge base. Right-click a file, folder or application shortcut to ask questions about it, or open the desktop launcher to explore saved knowledge. Local Assistant gathers relevant evidence before asking a local model to explain it.
 
-**Status: planning complete; implementation not started.** No executable or working features are available yet.
+**Status: Phase 1 foundation implemented; Windows verification pending.** A development diagnostics window and CLI are available; chat and model loading are not implemented yet.
 
 ## Planned capabilities
 
@@ -32,3 +32,16 @@ The assistant **never performs computer repairs, executes AI-generated commands,
 - [Coding agent instructions](AGENTS.md)
 
 Target: Windows 11 x64, Python 3.13.x, PyQt6, externally installed llama-server. Models are selected by the user and never bundled. Licensed under [GPL-3.0](LICENSE).
+
+## Run the development foundation on Windows
+
+Install Python 3.13 x64 and Git, then in PowerShell:
+
+```powershell
+git clone https://github.com/YrD715/local-assistant.git
+cd local-assistant
+.\setup.bat
+.\run.bat
+```
+
+Run `.\test.bat` for lint/tests, `.\run.bat --doctor` for runtime readiness, or `.\build.bat` for a development-only single-file build. Setup uses the local .venv and does not download models, start llama-server or install shell integration. Missing llama-server is reported, not a setup failure. See [dependency review](docs/DEPENDENCIES.md).

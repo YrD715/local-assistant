@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-Planning baseline accepted. No implementation or tests have been completed. All phases below are pending; keep this file current with actual commits and verification. The target is the full product, not a minimal chatbot.
+Planning baseline accepted. Phase 1 implementation is present; Windows setup, CI and acceptance verification are pending. Phases 2–12 remain pending; keep this file current with actual commits and verification. The target is the full product, not a minimal chatbot.
 
 | Phase | Scope | Exit criteria |
 |---|---|---|
@@ -20,3 +20,8 @@ Planning baseline accepted. No implementation or tests have been completed. All 
 Optional extensions after core acceptance: modern Windows 11 primary context menu if compatible with packaging; trusted remote inference; optional local STT, semantic search, Playwright and media analysis; additional application adapters and custom quick actions. No automated repair phase exists.
 
 Build packaged smoke artifacts early (phases 2–3 onward) to surface Qt, subprocess and Windows integration failures. Test security boundaries continuously, not only in phase 12.
+
+## Phase 1 progress
+
+- Implemented: project configuration, Python 3.13 venv scripts, direct dependency pins and review, readiness window and CLI, unit/Qt tests, Windows CI and frozen smoke workflow.
+- Pending: actual Windows setup and tests, dependency graph verification and frozen smoke results. Do not mark Phase 1 complete until the exit criteria are evidenced.

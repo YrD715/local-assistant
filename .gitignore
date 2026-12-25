@@ -1,0 +1,38 @@
+# Environment and build outputs
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+build/
+dist/
+artifacts/
+*.exe
+*.dll
+# Models and personal data
+*.gguf
+*.safetensors
+*.onnx
+*.db
+*.db-*
+*.sqlite*
+*.log
+.env
+.env.*
+settings.json
+data/
+cache/
+logs/
+backups/
+exports/
+updates/
+screenshots/
+# Local tools
+.vscode/
+.idea/
+Thumbs.db

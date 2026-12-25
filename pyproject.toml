@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "local-assistant"
+version = "0.1.0.dev0"
+description = "Local-first read-only Windows computer tutor"
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+license = "GPL-3.0-only"
+license-files = ["LICENSE"]
+dependencies = ["PyQt6==6.11.0", "PyQt6-Qt6==6.11.0", "PyQt6-sip==13.13.1"]
+
+[project.scripts]
+local-assistant = "local_assistant.bootstrap:main"
+
+[tool.setuptools.packages.find]
+include = ["local_assistant*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+qt_api = "pyqt6"
+addopts = "-ra"
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]

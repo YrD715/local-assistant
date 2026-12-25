@@ -1,6 +1,6 @@
-# Development guide (planned)
+# Development guide
 
-No implementation exists at this baseline. The following layout and commands are targets to create in phase 1; do not claim the batch files or CI exist yet.
+Phase 1 foundation now exists. The layout below includes the full planned modules; only the foundation packages and scripts exist today. Other modules are added when they have working implementations.
 
 ```text
 local-assistant/
@@ -38,3 +38,9 @@ Candidate core dependencies: PyQt6, HTTPX, Pillow, ImageHash, pywin32, psutil, p
 Keep dependency surface small, document optional features, prefer typed records and dependency injection for server/network/filesystem tests. Never commit .venv, model weights, databases, user documents, captures, credentials, logs, build artifacts or local settings. Add appropriate .gitignore in phase 1.
 
 Use small focused commits; update roadmap and relevant documentation with evidence, decisions and test results. CI should test Python 3.13 Windows and build frozen smoke artifacts early. Release tags and changelog describe verified changes and known limitations.
+
+## Current development commands
+
+From the repository root in PowerShell: `.\setup.bat`, `.\run.bat`, `.\test.bat`, `.\build.bat`. Setup installs direct runtime/dev pins via wheels in .venv, checks the dependency graph with pip check, and runs the CLI doctor. A missing llama-server is informational until the inference phase. No global install and no model downloads. Run `.\run.bat --doctor` independently for the readiness report.
+
+Windows CI runs the same scripts. The frozen smoke workflow checks the GUI event loop and runtime using an explicit JSON report. No production executable is published by CI at this phase. See DEPENDENCIES.md for the preliminary license/compatibility review.
