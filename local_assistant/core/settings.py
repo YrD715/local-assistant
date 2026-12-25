@@ -21,6 +21,22 @@ class Settings:
     advanced: bool = False
     text_size: int = 11
     always_on_top: bool = False
+    batch_size: int = 0
+    micro_batch_size: int = 0
+    cache_k: str = "default"
+    cache_v: str = "default"
+    flash_attention: str = "default"
+    mmap_mode: str = "default"
+    reasoning: str = "auto"
+    max_output: int = 512
+    temperature: float = 0.3
+    top_p: float = 0.95
+    top_k: int = 40
+    projector_mode: str = "auto"
+    startup_timeout: int = 300
+    response_timeout: int = 180
+    connection_mode: str = "managed"
+    external_port: int = 8080
 
     def __post_init__(self) -> None:
         for name in ("model_path", "server_path", "projector_path"):
@@ -31,13 +47,36 @@ class Settings:
             raise ValueError("Invalid hardware profile")
         if self.web_mode not in ("offline", "automatic", "always", "deep"):
             raise ValueError("Invalid web mode")
+        for name, allowed in (
+            ("cache_k", ("default", "f16", "bf16", "q8_0", "q4_0")),
+            ("cache_v", ("default", "f16", "bf16", "q8_0", "q4_0")),
+            ("flash_attention", ("default", "on", "off", "auto")),
+            ("mmap_mode", ("default", "on", "off")),
+            ("reasoning", ("auto", "off", "on")),
+            ("projector_mode", ("auto", "text-only")),
+            ("connection_mode", ("managed", "existing-local")),
+        ):
+            if getattr(self, name) not in allowed:
+                raise ValueError(f"Invalid {name}")
+        for name, low, high in (
+            ("temperature", 0.0, 2.0), ("top_p", 0.01, 1.0),
+        ):
+            value = getattr(self, name)
+            if type(value) not in (int, float) or not low <= value <= high:
+                raise ValueError(f"Invalid {name}")
         for name, low, high in (
             ("context_size", 512, 262144), ("threads", 1, 256),
+            ("batch_size", 0, 8192), ("micro_batch_size", 0, 8192),
+            ("max_output", 64, 16384), ("top_k", 0, 1000),
+            ("startup_timeout", 15, 3600), ("response_timeout", 15, 1800),
+            ("external_port", 1, 65535),
             ("gpu_layers", 0, 999), ("idle_minutes", 0, 1440), ("text_size", 9, 32),
         ):
             value = getattr(self, name)
             if type(value) is not int or not low <= value <= high:
                 raise ValueError(f"Invalid {name}")
+        if self.batch_size and self.micro_batch_size > self.batch_size:
+            raise ValueError("Micro batch must not exceed batch size")
         for name in ("advanced", "always_on_top"):
             if type(getattr(self, name)) is not bool:
                 raise ValueError(f"Invalid {name}")

@@ -113,7 +113,7 @@ class ModelSelection:
     projector_status: str
 
 
-def select_model(model_path: str, override: str = "") -> ModelSelection:
+def select_model(model_path: str, override: str = "", text_only: bool = False) -> ModelSelection:
     model = first_shard(Path(model_path).expanduser())
     if not model.is_file() or model.suffix.lower() != ".gguf":
         raise GGUFError("Select an available GGUF model")
@@ -121,6 +121,8 @@ def select_model(model_path: str, override: str = "") -> ModelSelection:
     if info.get("general.architecture") == "clip" or model.name.lower().startswith("mmproj"):
         raise GGUFError("Select the language model, not its projector")
     architecture = str(info.get("general.architecture", "unknown"))
+    if text_only:
+        return ModelSelection(model, None, architecture, "explicit text-only mode")
     if override:
         projector = Path(override).expanduser()
         if not projector.is_file() or projector == model:
@@ -131,7 +133,9 @@ def select_model(model_path: str, override: str = "") -> ModelSelection:
         return ModelSelection(model, projector, architecture, "manual; compatibility unverified")
     candidates = []
     inspected = 0
-    for entry in model.parent.iterdir():
+    for index, entry in enumerate(model.parent.iterdir()):
+        if index >= 10000:
+            return ModelSelection(model, None, architecture, "folder scan limit; choose manually")
         if entry.suffix.lower() != ".gguf" or not entry.name.lower().startswith("mmproj"):
             continue
         inspected += 1
@@ -156,6 +160,10 @@ def select_model(model_path: str, override: str = "") -> ModelSelection:
                 pinfo.get("general.base_model.0.name", "")
             ) if value
         } - {""}
+        # Explicit base-model identity takes precedence over a misleading filename.
+        base = identity(str(pinfo.get("general.base_model.0.name", "")))
+        if base and base not in model_ids:
+            continue
         if model_ids & ids:
             matches.append(path)
     if len(matches) == 1:

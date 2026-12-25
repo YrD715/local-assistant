@@ -59,3 +59,5 @@ Open **Support report** in the toolbar to preview, copy or save diagnostics with
 ### Initial inference
 
 Choose a GGUF in Settings, keep CPU for a CPU-only laptop, save, then click Load model. A unique strong same-folder mmproj match is selected automatically; generic or ambiguous candidates require a manual override. Projector loading does not prove image inference: use Test vision to check two synthetic images before attaching a local image to a question. Stop/unload cancels by terminating only the owned server, so reloading is required. Real model validation is deferred; see the roadmap.
+
+Advanced Settings includes batch, KV cache, sampling, memory mapping, reasoning and timeout options. Existing-local connects to a trusted single-model server on 127.0.0.1 without taking process ownership. Test JSON checks strict instruction output. Cancel answer interrupts the client connection; Unload / disconnect is separate. Server-side cancellation behavior remains unverified.

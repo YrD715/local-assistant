@@ -16,14 +16,14 @@ from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
 from local_assistant.core.settings import Settings
 from local_assistant.core.support import event
+from local_assistant.inference.capabilities import single_model_id, structured_result
 from local_assistant.inference.gguf import GGUFError, select_model
 from local_assistant.inference.images import selected_image, synthetic_color
 from local_assistant.inference.launch import arguments, clean_environment, find_server
 from local_assistant.inference.protocol import build_request
-from local_assistant.inference.transport import ServerHTTPError, stream_completion
+from local_assistant.inference.transport import ServerHTTPError, StreamInterrupt, stream_completion
 
 LOG = logging.getLogger("local_assistant.lifecycle")
-STARTUP_TIMEOUT = 300
 STARTUP_HINTS = {
     "out of memory": "SERVER_OUT_OF_MEMORY",
     "failed to allocate": "SERVER_ALLOCATION_FAILED",
@@ -74,8 +74,12 @@ class LocalEngine(QObject):
         self.process = None
         self.guard = threading.Lock()
         self.cancelled = threading.Event()
+        self.unload_requested = threading.Event()
+        self.interrupt = StreamInterrupt()
         self.port = 0
         self.key = ""
+        self.model_id = "local"
+        self.external = False
         self.settings = None
         self.last_used = 0.0
         self.starting = False
@@ -95,24 +99,30 @@ class LocalEngine(QObject):
 
     def _new_worker(self, action):
         self.cancelled.clear()
+        self.unload_requested.clear()
+        self.interrupt = StreamInterrupt()
         self.worker = threading.Thread(target=action, daemon=True)
         self.worker.start()
 
-    def load(self, settings: Settings):
-        if self.closed or self.busy() or self.process is not None:
+    def load(self, settings: Settings, external_key: str = ""):
+        if self.closed or self.busy() or self.process is not None or self.state != "unloaded":
             self.failed.emit("Model engine is busy; retry when it is idle.")
             return
-        if not settings.model_path:
+        if settings.connection_mode == "managed" and not settings.model_path:
             self.failed.emit("Choose a GGUF model in Settings first.")
             return
         self.settings = settings
         self._state("starting")
-        self._new_worker(lambda: self._load(settings))
+        if settings.connection_mode == "existing-local":
+            self._new_worker(lambda: self._connect_existing(settings, external_key))
+        else:
+            self._new_worker(lambda: self._load(settings))
 
     def _load(self, settings):
         try:
             executable = find_server(settings.server_path)
-            selected = select_model(settings.model_path, settings.projector_path)
+            selected = select_model(settings.model_path, settings.projector_path,
+                                    settings.projector_mode == "text-only")
             self.projector_selected = selected.projector is not None
             self.vision = selected.projector_status
             self.vision_changed.emit(self.vision)
@@ -155,7 +165,7 @@ class LocalEngine(QObject):
                 proc = spawn(executable, args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
                 self.process = proc
             threading.Thread(target=self._drain, args=(proc,), daemon=True).start()
-            deadline = time.monotonic() + STARTUP_TIMEOUT
+            deadline = time.monotonic() + settings.startup_timeout
             while time.monotonic() < deadline and not self.cancelled.is_set():
                 if proc.poll() is not None:
                     LOG.error("SERVER_EXIT_STARTUP exit_code=%s", proc.returncode)
@@ -169,6 +179,7 @@ class LocalEngine(QObject):
                             raise ValueError("Owned server exited before readiness.")
                         if self.cancelled.is_set():
                             break
+                        self.model_id = self._advertised_model()
                         self.starting = False
                         self.last_used = time.monotonic()
                         LOG.info("SERVER_READY projector_status=%s", selected.projector_status)
@@ -181,7 +192,7 @@ class LocalEngine(QObject):
                     pass
                 self.cancelled.wait(0.5)
             if not self.cancelled.is_set():
-                raise ValueError("Model startup timed out after five minutes.")
+                raise ValueError("Model startup timed out. Adjust startup timeout in Settings.")
         except (GGUFError, ValueError) as exc:
             if not self.cancelled.is_set():
                 event("MODEL_START_FAILED", exc)
@@ -190,6 +201,43 @@ class LocalEngine(QObject):
             if not self.cancelled.is_set():
                 event("MODEL_START_EXCEPTION", exc)
                 self.failed.emit("Unable to start the model. See Support report.")
+        finally:
+            if self.state != "ready" or self.cancelled.is_set():
+                self._dispose()
+                self._state("unloaded")
+
+    def _advertised_model(self):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        try:
+            headers = {"Authorization": "Bearer " + self.key} if self.key else {}
+            conn.request("GET", "/v1/models", headers=headers)
+            response = conn.getresponse()
+            if response.status != 200:
+                raise ValueError("Model list unavailable.")
+            return single_model_id(response.read(262145))
+        finally:
+            conn.close()
+
+    def _connect_existing(self, settings, key):
+        try:
+            self.external = True
+            self.port = settings.external_port
+            self.key = key
+            if self._status("/health") != 200:
+                raise ValueError("Existing local server is not healthy.")
+            self.model_id = self._advertised_model()
+            if self.cancelled.is_set():
+                return
+            self.projector_selected = settings.projector_mode != "text-only"
+            self.vision = "external server; vision unverified"
+            self.vision_changed.emit(self.vision)
+            self.last_used = time.monotonic()
+            LOG.info("EXISTING_LOCAL_SERVER_CONNECTED context_preference=%d", settings.context_size)
+            self._state("ready")
+        except Exception as exc:
+            if not self.cancelled.is_set():
+                event("EXISTING_LOCAL_CONNECT_FAILED", exc)
+                self.failed.emit("Cannot connect to an existing single-model local server. Check port and key.")
         finally:
             if self.state != "ready" or self.cancelled.is_set():
                 self._dispose()
@@ -218,7 +266,7 @@ class LocalEngine(QObject):
     def _status(self, route, authenticated=True):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=2)
         try:
-            headers = {"Authorization": "Bearer " + self.key} if authenticated else {}
+            headers = {"Authorization": "Bearer " + self.key} if authenticated and self.key else {}
             conn.request("GET", route, headers=headers)
             response = conn.getresponse()
             return response.status
@@ -239,9 +287,11 @@ class LocalEngine(QObject):
     def _generate(self, question, history, image_path):
         try:
             uri = selected_image(image_path) if image_path else None
-            payload = build_request(question, history, self.settings.context_size, uri)
+            payload = build_request(question, history, self.settings.context_size, uri,
+                                    self.settings, self.model_id)
             result = stream_completion(self.port, self.key, payload,
-                                       self.cancelled.is_set, self.delta.emit)
+                                       self.cancelled.is_set, self.delta.emit,
+                                       timeout=self.settings.response_timeout, interrupt=self.interrupt)
             if result is not None and not self.cancelled.is_set():
                 self.answer.emit(result.text)
         except ServerHTTPError as exc:
@@ -255,7 +305,7 @@ class LocalEngine(QObject):
         finally:
             self._finish_work()
 
-    def probe(self, vision=False):
+    def probe(self, vision=False, structured=False):
         if self.state != "ready" or self.busy():
             self.failed.emit("Load a model and wait until it is idle.")
             return
@@ -263,11 +313,29 @@ class LocalEngine(QObject):
             self.failed.emit("No projector was selected. Check Settings.")
             return
         self._state("testing")
-        self._new_worker(lambda: self._probe(vision))
+        self._new_worker(lambda: self._probe(vision, structured))
 
-    def _probe(self, vision):
+    def _probe(self, vision, structured=False):
         try:
-            if vision:
+            if structured:
+                payload = build_request(
+                    'Return exactly this JSON object: {"ready":true,"count":3}',
+                    [], self.settings.context_size, settings=self.settings, model_id=self.model_id
+                )
+                payload["max_tokens"] = 128
+                payload["temperature"] = 0
+                result = stream_completion(self.port, self.key, payload,
+                                           self.cancelled.is_set, lambda _: None,
+                                           timeout=self.settings.response_timeout, interrupt=self.interrupt)
+                if result is None:
+                    return
+                passed = structured_result(result.text)
+                LOG.info("JSON_PROBE result=%s", "pass" if passed else "inconclusive")
+                self.probe_result.emit(
+                    "Strict JSON instruction test passed." if passed else
+                    "Strict JSON test inconclusive; deterministic workflows remain available."
+                )
+            elif vision:
                 # Two distinct inputs reduce the chance of a text-only lucky guess.
                 passed = True
                 for color in ("red", "blue"):
@@ -276,12 +344,13 @@ class LocalEngine(QObject):
                     uri = synthetic_color(color)
                     payload = build_request(
                         "What color fills this image? Reply with a single color word.",
-                        [], self.settings.context_size, uri
+                        [], self.settings.context_size, uri, self.settings, self.model_id
                     )
                     payload["max_tokens"] = 32
                     payload["temperature"] = 0
                     result = stream_completion(self.port, self.key, payload,
-                                               self.cancelled.is_set, lambda _: None)
+                                               self.cancelled.is_set, lambda _: None,
+                                               timeout=self.settings.response_timeout, interrupt=self.interrupt)
                     if result is None:
                         return
                     words = re.findall(r"[a-z]+", result.text.lower())
@@ -296,12 +365,13 @@ class LocalEngine(QObject):
             else:
                 payload = build_request(
                     "Explain in three short sentences how to save a document.", [],
-                    self.settings.context_size
+                    self.settings.context_size, settings=self.settings, model_id=self.model_id
                 )
                 payload["max_tokens"] = 128
                 payload["temperature"] = 0
                 result = stream_completion(self.port, self.key, payload,
-                                           self.cancelled.is_set, lambda _: None)
+                                           self.cancelled.is_set, lambda _: None,
+                                               timeout=self.settings.response_timeout, interrupt=self.interrupt)
                 if result is None:
                     return
                 first = (f"{result.first_text:.2f} s" if result.first_text is not None
@@ -319,7 +389,8 @@ class LocalEngine(QObject):
             if not self.cancelled.is_set():
                 if isinstance(exc, ServerHTTPError):
                     LOG.error("PROBE_HTTP_ERROR status=%d", exc.status)
-                event("VISION_PROBE_FAILED" if vision else "TEXT_BENCHMARK_FAILED", exc)
+                event("VISION_PROBE_FAILED" if vision else
+                      "JSON_PROBE_FAILED" if structured else "TEXT_BENCHMARK_FAILED", exc)
                 if vision:
                     self.vision = "vision test failed"
                     self.vision_changed.emit(self.vision)
@@ -329,10 +400,12 @@ class LocalEngine(QObject):
 
     def _finish_work(self):
         self.last_used = time.monotonic()
-        if self.cancelled.is_set():
+        if self.unload_requested.is_set():
             self._dispose()
             self._state("unloaded")
         else:
+            if self.cancelled.is_set():
+                LOG.info("GENERATION_CONNECTION_CANCELLED")
             self._state("ready")
 
     def _dispose(self):
@@ -341,6 +414,9 @@ class LocalEngine(QObject):
             self.process = None
             self.starting = False
             self.projector_selected = False
+            self.external = False
+            self.key = ""
+            self.model_id = "local"
             self.vision = "not loaded"
         self.vision_changed.emit(self.vision)
         if proc is not None:
@@ -355,8 +431,17 @@ class LocalEngine(QObject):
             except OSError as exc:
                 event("SERVER_STOP_FAILED", exc)
 
-    def stop(self):
+    def cancel_answer(self):
+        if self.state not in ("generating", "testing"):
+            return
         self.cancelled.set()
+        self.interrupt.interrupt()
+        self._state("cancelling")
+
+    def stop(self):
+        self.unload_requested.set()
+        self.cancelled.set()
+        self.interrupt.interrupt()
         self._state("stopping")
         with self.guard:
             proc = self.process
@@ -373,7 +458,7 @@ class LocalEngine(QObject):
         if self.busy():
             return
         if self.state == "ready":
-            if self.process is None or self.process.poll() is not None:
+            if not self.external and (self.process is None or self.process.poll() is not None):
                 LOG.error("SERVER_EXIT_UNEXPECTED")
                 self._dispose()
                 self._state("unloaded")

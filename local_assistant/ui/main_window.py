@@ -10,7 +10,9 @@ from PyQt6.QtWidgets import (
     QDialog,
     QFileDialog,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
+    QLineEdit,
     QListWidget,
     QListWidgetItem,
     QMainWindow,
@@ -196,9 +198,12 @@ class MainWindow(QMainWindow):
         outer.addWidget(self.banner)
         controls = QHBoxLayout()
         self.load_button = QPushButton("Load model")
-        self.load_button.clicked.connect(lambda: self.engine.load(self.settings))
+        self.load_button.clicked.connect(self.load_model)
         controls.addWidget(self.load_button)
-        self.stop_button = QPushButton("Stop / unload")
+        self.cancel_button = QPushButton("Cancel answer")
+        self.cancel_button.clicked.connect(self.engine.cancel_answer)
+        controls.addWidget(self.cancel_button)
+        self.stop_button = QPushButton("Unload / disconnect")
         self.stop_button.clicked.connect(self.engine.stop)
         controls.addWidget(self.stop_button)
         self.ask_button = QPushButton("Ask selected session")
@@ -210,6 +215,9 @@ class MainWindow(QMainWindow):
         self.vision_button = QPushButton("Test vision")
         self.vision_button.clicked.connect(lambda: self.engine.probe(vision=True))
         controls.addWidget(self.vision_button)
+        self.json_button = QPushButton("Test JSON")
+        self.json_button.clicked.connect(lambda: self.engine.probe(structured=True))
+        controls.addWidget(self.json_button)
         self.model_status = QLabel("Model unloaded")
         controls.addWidget(self.model_status, 1)
         outer.addLayout(controls)
@@ -239,6 +247,19 @@ class MainWindow(QMainWindow):
         self.apply_settings()
         self.model_state("unloaded")
 
+    def load_model(self):
+        key = ""
+        if self.settings.connection_mode == "existing-local":
+            key, ok = QInputDialog.getText(
+                self, "Connect to existing local server",
+                f"Connect to 127.0.0.1:{self.settings.external_port}. "
+                "Use only a trusted server. Enter its API key (blank if none).",
+                QLineEdit.EchoMode.Password
+            )
+            if not ok:
+                return
+        self.engine.load(self.settings, key)
+
     def model_state(self, state):
         self.model_status.setText("Model: " + state)
         self.load_button.setEnabled(state == "unloaded")
@@ -246,6 +267,8 @@ class MainWindow(QMainWindow):
         self.benchmark_button.setEnabled(state == "ready")
         self.vision_button.setEnabled(state == "ready" and self.engine.projector_selected)
         self.stop_button.setEnabled(state != "unloaded")
+        self.cancel_button.setEnabled(state in ("generating", "testing"))
+        self.json_button.setEnabled(state == "ready")
         if state in ("ready", "unloaded") and self.active_page is not None:
             self.active_page.refresh()
             self.active_page = None
@@ -323,7 +346,8 @@ class MainWindow(QMainWindow):
         self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, self.settings.always_on_top)
         if visible:
             self.show()
-        model = "GGUF selected" if self.settings.model_path else "No GGUF selected"
+        model = ("Existing local server" if self.settings.connection_mode == "existing-local"
+                 else "GGUF selected" if self.settings.model_path else "No GGUF selected")
         self.banner.setText(
             f"{model} · {self.settings.hardware.upper()} preference · "
             f"{self.settings.context_size:,} context tokens · Local inference"

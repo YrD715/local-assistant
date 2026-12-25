@@ -42,6 +42,40 @@ def arguments(settings: Settings, model: ModelSelection, help_text: str,
         "--ctx-size", str(settings.context_size), "--threads", str(settings.threads),
         "--api-key", api_key,
     ]
+    def option(flag: str, value) -> None:
+        if flag not in flags:
+            raise ValueError(f"Installed llama-server does not support {flag}; use default settings.")
+        args.extend([flag, str(value)])
+
+    if settings.batch_size:
+        option("--batch-size", settings.batch_size)
+    if settings.micro_batch_size:
+        option("--ubatch-size", settings.micro_batch_size)
+    if settings.cache_k != "default":
+        option("--cache-type-k", settings.cache_k)
+    if settings.cache_v != "default":
+        option("--cache-type-v", settings.cache_v)
+    if settings.flash_attention != "default":
+        # Older builds expose a boolean flag; don't pass values to that syntax.
+        lines = [line.lower() for line in help_text.splitlines() if "--flash-attn" in line]
+        if not any("on" in line and "off" in line and "auto" in line for line in lines):
+            raise ValueError("Flash attention syntax is unsupported; leave it at default.")
+        option("--flash-attn", settings.flash_attention)
+    if settings.mmap_mode == "off":
+        if "--no-mmap" not in flags:
+            raise ValueError("This build does not expose --no-mmap.")
+        args.append("--no-mmap")
+    elif settings.mmap_mode == "on":
+        if "--mmap" not in flags:
+            raise ValueError("This build does not expose --mmap; use default.")
+        args.append("--mmap")
+    if settings.reasoning == "off" or (settings.reasoning == "auto" and settings.hardware == "cpu"):
+        if "--reasoning-budget" in flags:
+            args += ["--reasoning-budget", "0"]
+        elif settings.reasoning == "off":
+            raise ValueError("This build cannot explicitly disable reasoning; use auto.")
+    elif settings.reasoning == "on":
+        option("--reasoning-budget", -1)
     if "--parallel" in flags:
         args += ["--parallel", "1"]
     if "--no-webui" in flags:

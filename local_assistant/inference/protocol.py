@@ -3,6 +3,8 @@
 import json
 import math
 
+from local_assistant.core.settings import Settings
+
 MAX_LINE = 262144
 SYSTEM = (
     "You are a read-only computer tutor. Give practical, clear instructions. "
@@ -12,9 +14,11 @@ SYSTEM = (
 
 
 def build_request(question: str, history: list[tuple[str, str]], context: int,
-                  image_uri: str | None = None) -> dict:
+                  image_uri: str | None = None, settings: Settings | None = None,
+                  model_id: str = "local") -> dict:
     # Conservative UTF-8 byte budget, not a measured tokenizer count.
-    max_output = min(512, max(64, context // 4))
+    config = settings or Settings()
+    max_output = min(config.max_output, max(64, context // 4))
     # Vision token counts vary by architecture; reserve extra room, not a guarantee.
     budget = max(0, context - max_output - 128 - (1024 if image_uri else 0))
     used = len(SYSTEM.encode("utf-8")) + len(question.encode("utf-8")) + 32
@@ -39,8 +43,9 @@ def build_request(question: str, history: list[tuple[str, str]], context: int,
             {"type": "image_url", "image_url": {"url": image_uri}},
         ]
     messages.append({"role": "user", "content": content})
-    return {"model": "local", "messages": messages, "stream": True,
-            "max_tokens": max_output, "temperature": 0.3}
+    return {"model": model_id, "messages": messages, "stream": True,
+            "max_tokens": max_output, "temperature": config.temperature,
+            "top_p": config.top_p, "top_k": config.top_k}
 
 
 class StreamParser:

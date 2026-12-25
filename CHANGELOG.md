@@ -1,5 +1,11 @@
 # Changelog
 
+## Phase 3 — advanced inference and existing local server
+
+- Advanced validated model/server preferences, explicit text-only projector mode, existing single-model loopback connection, strict JSON probe, and separate client-side cancellation.
+- Previous vision and benchmark Windows CI/frozen smoke passed. New changes require CI and real server tests.
+
+
 ## Phase 3 — vision and benchmark follow-up
 
 - Synthetic two-image vision smoke check, bounded explicit image input, text timing benchmark, server-reported token metrics, and fake loopback HTTP tests.
