@@ -1,5 +1,11 @@
 # Changelog
 
+## Phase 3 — vision and benchmark follow-up
+
+- Synthetic two-image vision smoke check, bounded explicit image input, text timing benchmark, server-reported token metrics, and fake loopback HTTP tests.
+- Previous Windows CI and frozen smoke passed; new tests and real hardware checks pending.
+
+
 ## Phase 3 — initial local inference and support reporting
 
 - GGUF metadata, split discovery, conservative mmproj matching, safe managed llama-server launch, text streaming, cancel/unload and session answers.

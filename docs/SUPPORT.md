@@ -20,3 +20,5 @@ Review the resulting file before sharing. Logs live under %LOCALAPPDATA%\LocalAs
 ## Deferred real hardware verification
 
 After access to the target laptop and desktop is restored, record the actual server version, chosen model/projector (only if comfortable sharing their names), load result, time to first token, cancel/unload behavior, and diagnostic report. Try CPU first, then GPU on compatible builds. Do not post personal paths, prompts or raw logs publicly. CI cannot verify real GGUF compatibility or GPU drivers.
+
+The Text benchmark and Test vision buttons also write nonpersonal measurements and probe outcome to the support report. HTTP rejection status is retained. The vision probe uses generated color swatches only. Attachments and test-generated text are not logged. If vision is inconclusive, the model may still support image input; record the support report and model/build information for later diagnosis.

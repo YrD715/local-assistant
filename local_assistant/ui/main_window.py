@@ -40,7 +40,7 @@ HELP = """Local Assistant — offline help
 • Saved sessions and questions survive restarts. A private session keeps
   questions and selected paths in memory only; closing its tab discards them.
 • Settings lets you choose a GGUF and prepare CPU/GPU and context preferences.
-  Use Load model and Ask to generate local answers. Selected files are not read yet.
+  Use Load model and Ask to generate local answers. Test vision before attaching\n  an image for a single question. Other selected files are not read yet.
 • Diagnostics checks Python, Qt, SQLite and llama-server on PATH. Support report
   collects local error codes and traceback locations. Review it before sharing.
 • Data is stored under your Windows local application data folder. SQLite is
@@ -59,6 +59,7 @@ class SessionPage(QWidget):
         self.changed = changed
         self.private_questions: list[str] = []
         self.private_messages: list[tuple[str, str]] = []
+        self.image_path = None
         layout = QVBoxLayout(self)
         target = QLabel("Selected target(s):" if session.paths else "General assistance")
         layout.addWidget(target)
@@ -82,10 +83,34 @@ class SessionPage(QWidget):
         self.composer.setAccessibleName("Question")
         self.composer.setMaximumHeight(120)
         layout.addWidget(self.composer)
+        attachment = QHBoxLayout()
+        self.image_label = QLabel("No image attached")
+        self.image_label.setTextFormat(Qt.TextFormat.PlainText)
+        attachment.addWidget(self.image_label, 1)
+        attach = QPushButton("Attach image…")
+        attach.clicked.connect(self.attach_image)
+        attachment.addWidget(attach)
+        clear = QPushButton("Remove image")
+        clear.clicked.connect(self.clear_image)
+        attachment.addWidget(clear)
+        layout.addLayout(attachment)
         button = QPushButton("Keep question in memory" if session.private else "Save question")
         button.clicked.connect(self.save_question)
         layout.addWidget(button)
         self.refresh()
+
+    def attach_image(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Attach an image for the next question", "",
+            "Images (*.png *.jpg *.jpeg *.webp *.bmp)"
+        )
+        if path:
+            self.image_path = path
+            self.image_label.setText(os.path.basename(path) + " (next question only)")
+
+    def clear_image(self):
+        self.image_path = None
+        self.image_label.setText("No image attached")
 
     def refresh(self) -> None:
         messages = self.messages()
@@ -144,6 +169,8 @@ class MainWindow(QMainWindow):
         self.engine.delta.connect(self.stream_text)
         self.engine.answer.connect(self.finish_answer)
         self.engine.failed.connect(self.model_error)
+        self.engine.probe_result.connect(self.show_probe_result)
+        self.engine.vision_changed.connect(self.show_vision_status)
         self.setWindowTitle("Local Assistant")
         self.resize(1050, 680)
         self.setAcceptDrops(True)
@@ -177,9 +204,18 @@ class MainWindow(QMainWindow):
         self.ask_button = QPushButton("Ask selected session")
         self.ask_button.clicked.connect(self.ask)
         controls.addWidget(self.ask_button)
+        self.benchmark_button = QPushButton("Text benchmark")
+        self.benchmark_button.clicked.connect(lambda: self.engine.probe())
+        controls.addWidget(self.benchmark_button)
+        self.vision_button = QPushButton("Test vision")
+        self.vision_button.clicked.connect(lambda: self.engine.probe(vision=True))
+        controls.addWidget(self.vision_button)
         self.model_status = QLabel("Model unloaded")
         controls.addWidget(self.model_status, 1)
         outer.addLayout(controls)
+        self.vision_status = QLabel("Vision: not loaded")
+        self.vision_status.setWordWrap(True)
+        outer.addWidget(self.vision_status)
         body = QHBoxLayout()
         sidebar = QVBoxLayout()
         sidebar.addWidget(QLabel("Saved sessions (latest 100)"))
@@ -207,10 +243,18 @@ class MainWindow(QMainWindow):
         self.model_status.setText("Model: " + state)
         self.load_button.setEnabled(state == "unloaded")
         self.ask_button.setEnabled(state == "ready")
+        self.benchmark_button.setEnabled(state == "ready")
+        self.vision_button.setEnabled(state == "ready" and self.engine.projector_selected)
         self.stop_button.setEnabled(state != "unloaded")
         if state in ("ready", "unloaded") and self.active_page is not None:
             self.active_page.refresh()
             self.active_page = None
+
+    def show_vision_status(self, status):
+        self.vision_status.setText("Vision: " + status)
+
+    def show_probe_result(self, result):
+        QMessageBox.information(self, "Model test", result)
 
     def ask(self):
         page = self.tabs.currentWidget()
@@ -224,15 +268,23 @@ class MainWindow(QMainWindow):
         if page.session.private and len(page.private_questions) >= MAX_HISTORY:
             QMessageBox.warning(self, "Question", "Private session question limit reached.")
             return
+        if self.engine.state != "ready" or self.engine.busy():
+            QMessageBox.warning(self, "Model", "Model is not idle. Retry when ready.")
+            return
+        if page.image_path and self.engine.vision != "vision test passed":
+            QMessageBox.warning(self, "Vision", "Run a successful vision test first.")
+            return
         history = list(page.messages())
+        image_path = page.image_path
         # Record before sending; errors do not erase the user's question.
         page.save_question()
         if page.composer.toPlainText():
             return
         self.active_page = page
-        if not self.engine.generate(question, history):
+        if not self.engine.generate(question, history, image_path):
             self.active_page = None
             return
+        page.clear_image()
         page.history.appendPlainText("\nAssistant: ")
 
     def stream_text(self, text):

@@ -2,9 +2,9 @@
 
 import ctypes
 import http.client
-import json
 import logging
 import os
+import re
 import secrets
 import socket
 import subprocess
@@ -17,8 +17,10 @@ from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 from local_assistant.core.settings import Settings
 from local_assistant.core.support import event
 from local_assistant.inference.gguf import GGUFError, select_model
+from local_assistant.inference.images import selected_image, synthetic_color
 from local_assistant.inference.launch import arguments, clean_environment, find_server
-from local_assistant.inference.protocol import MAX_LINE, StreamParser, build_request
+from local_assistant.inference.protocol import build_request
+from local_assistant.inference.transport import ServerHTTPError, stream_completion
 
 LOG = logging.getLogger("local_assistant.lifecycle")
 STARTUP_TIMEOUT = 300
@@ -62,6 +64,8 @@ class LocalEngine(QObject):
     delta = pyqtSignal(str)
     answer = pyqtSignal(str)
     failed = pyqtSignal(str)
+    probe_result = pyqtSignal(str)
+    vision_changed = pyqtSignal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -75,6 +79,8 @@ class LocalEngine(QObject):
         self.settings = None
         self.last_used = 0.0
         self.starting = False
+        self.vision = "not loaded"
+        self.projector_selected = False
         self.closed = False
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.poll)
@@ -94,6 +100,7 @@ class LocalEngine(QObject):
 
     def load(self, settings: Settings):
         if self.closed or self.busy() or self.process is not None:
+            self.failed.emit("Model engine is busy; retry when it is idle.")
             return
         if not settings.model_path:
             self.failed.emit("Choose a GGUF model in Settings first.")
@@ -106,6 +113,9 @@ class LocalEngine(QObject):
         try:
             executable = find_server(settings.server_path)
             selected = select_model(settings.model_path, settings.projector_path)
+            self.projector_selected = selected.projector is not None
+            self.vision = selected.projector_status
+            self.vision_changed.emit(self.vision)
             if self.cancelled.is_set():
                 return
             LOG.info("MODEL_SELECTION profile=%s context=%d threads=%d projector=%s",
@@ -162,6 +172,9 @@ class LocalEngine(QObject):
                         self.starting = False
                         self.last_used = time.monotonic()
                         LOG.info("SERVER_READY projector_status=%s", selected.projector_status)
+                        self.vision = ("projector loaded; run vision test" if selected.projector
+                                       else selected.projector_status)
+                        self.vision_changed.emit(self.vision)
                         self._state("ready")
                         return
                 except (OSError, http.client.HTTPException):
@@ -212,67 +225,124 @@ class LocalEngine(QObject):
         finally:
             conn.close()
 
-    def generate(self, question, history):
+    def generate(self, question, history, image_path=None):
         if self.state != "ready" or self.busy():
+            self.failed.emit("Model is not idle. Please retry.")
             return False
-        try:
-            payload = build_request(question, history, self.settings.context_size)
-        except ValueError as exc:
-            self.failed.emit(str(exc))
+        if image_path and self.vision != "vision test passed":
+            self.failed.emit("Run a successful vision test before attaching images.")
             return False
         self._state("generating")
-        self._new_worker(lambda: self._generate(payload))
+        self._new_worker(lambda: self._generate(question, history, image_path))
         return True
 
-    def _generate(self, payload):
-        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=180)
+    def _generate(self, question, history, image_path):
         try:
-            conn.request(
-                "POST", "/v1/chat/completions", body=json.dumps(payload).encode("utf-8"),
-                headers={"Authorization": "Bearer " + self.key, "Content-Type": "application/json"}
-            )
-            response = conn.getresponse()
-            if response.status != 200:
-                LOG.error("CHAT_HTTP_ERROR status=%d", response.status)
-                raise ValueError("Server rejected the request. See Support report.")
-            parser = StreamParser()
-            parts = []
-            count = 0
-            start = time.monotonic()
-            while not self.cancelled.is_set() and not parser.done:
-                data = response.readline(MAX_LINE + 1)
-                if not data:
-                    break
-                for text in parser.feed(data):
-                    count += len(text)
-                    if count > 100000:
-                        raise ValueError("Response exceeded safety limit.")
-                    parts.append(text)
-                    self.delta.emit(text)
-                if time.monotonic() - start > 600:
-                    raise ValueError("Generation exceeded its time limit.")
+            uri = selected_image(image_path) if image_path else None
+            payload = build_request(question, history, self.settings.context_size, uri)
+            result = stream_completion(self.port, self.key, payload,
+                                       self.cancelled.is_set, self.delta.emit)
+            if result is not None and not self.cancelled.is_set():
+                self.answer.emit(result.text)
+        except ServerHTTPError as exc:
+            LOG.error("CHAT_HTTP_ERROR status=%d", exc.status)
             if not self.cancelled.is_set():
-                if not parser.done or not parts:
-                    raise ValueError("Server returned an incomplete or empty answer.")
-                self.answer.emit("".join(parts))
+                self.failed.emit(str(exc))
         except Exception as exc:
             if not self.cancelled.is_set():
                 event("GENERATION_FAILED", exc)
-                self.failed.emit("Generation failed. See Support report.")
+                self.failed.emit("Generation failed. Check image/context limits and Support report.")
         finally:
-            conn.close()
-            self.last_used = time.monotonic()
-            if self.cancelled.is_set():
-                self._dispose()
-                self._state("unloaded")
+            self._finish_work()
+
+    def probe(self, vision=False):
+        if self.state != "ready" or self.busy():
+            self.failed.emit("Load a model and wait until it is idle.")
+            return
+        if vision and not self.projector_selected:
+            self.failed.emit("No projector was selected. Check Settings.")
+            return
+        self._state("testing")
+        self._new_worker(lambda: self._probe(vision))
+
+    def _probe(self, vision):
+        try:
+            if vision:
+                # Two distinct inputs reduce the chance of a text-only lucky guess.
+                passed = True
+                for color in ("red", "blue"):
+                    if self.cancelled.is_set():
+                        return
+                    uri = synthetic_color(color)
+                    payload = build_request(
+                        "What color fills this image? Reply with a single color word.",
+                        [], self.settings.context_size, uri
+                    )
+                    payload["max_tokens"] = 32
+                    payload["temperature"] = 0
+                    result = stream_completion(self.port, self.key, payload,
+                                               self.cancelled.is_set, lambda _: None)
+                    if result is None:
+                        return
+                    words = re.findall(r"[a-z]+", result.text.lower())
+                    passed &= words == [color]
+                self.vision = "vision test passed" if passed else "vision test inconclusive"
+                self.vision_changed.emit(self.vision)
+                LOG.info("VISION_PROBE result=%s", "pass" if passed else "inconclusive")
+                self.probe_result.emit(
+                    "Two synthetic color images identified correctly. Vision input enabled."
+                    if passed else "Image requests completed, but the color check was inconclusive."
+                )
             else:
-                self._state("ready")
+                payload = build_request(
+                    "Explain in three short sentences how to save a document.", [],
+                    self.settings.context_size
+                )
+                payload["max_tokens"] = 128
+                payload["temperature"] = 0
+                result = stream_completion(self.port, self.key, payload,
+                                           self.cancelled.is_set, lambda _: None)
+                if result is None:
+                    return
+                first = (f"{result.first_text:.2f} s" if result.first_text is not None
+                         else "not reported")
+                rate = (f"{result.tokens_per_second:.2f} tokens/s (server)"
+                        if result.tokens_per_second is not None else "not reported by server")
+                count = (str(result.completion_tokens)
+                         if result.completion_tokens is not None else "not reported")
+                summary = (f"First visible text: {first}\nTotal: {result.elapsed:.2f} s\n"
+                           f"Completion tokens: {count}\nGeneration speed: {rate}")
+                LOG.info("TEXT_BENCHMARK elapsed=%.2f first_text=%s tokens=%s rate=%s",
+                         result.elapsed, first, count, rate)
+                self.probe_result.emit(summary)
+        except Exception as exc:
+            if not self.cancelled.is_set():
+                if isinstance(exc, ServerHTTPError):
+                    LOG.error("PROBE_HTTP_ERROR status=%d", exc.status)
+                event("VISION_PROBE_FAILED" if vision else "TEXT_BENCHMARK_FAILED", exc)
+                if vision:
+                    self.vision = "vision test failed"
+                    self.vision_changed.emit(self.vision)
+                self.failed.emit("Model test failed. See Support report.")
+        finally:
+            self._finish_work()
+
+    def _finish_work(self):
+        self.last_used = time.monotonic()
+        if self.cancelled.is_set():
+            self._dispose()
+            self._state("unloaded")
+        else:
+            self._state("ready")
 
     def _dispose(self):
         with self.guard:
             proc = self.process
             self.process = None
             self.starting = False
+            self.projector_selected = False
+            self.vision = "not loaded"
+        self.vision_changed.emit(self.vision)
         if proc is not None:
             try:
                 if proc.poll() is None:

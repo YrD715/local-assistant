@@ -1,19 +1,22 @@
 """Bounded SSE parsing and a conservative small-context request builder."""
 
 import json
+import math
 
 MAX_LINE = 262144
 SYSTEM = (
     "You are a read-only computer tutor. Give practical, clear instructions. "
-    "Never claim to inspect files or applications: this version has no inspection tools. "
+    "Only describe an image if it is actually attached. You cannot inspect other files or applications. "
     "Do not claim to execute commands or repair the computer. Say when unsure."
 )
 
 
-def build_request(question: str, history: list[tuple[str, str]], context: int) -> dict:
+def build_request(question: str, history: list[tuple[str, str]], context: int,
+                  image_uri: str | None = None) -> dict:
     # Conservative UTF-8 byte budget, not a measured tokenizer count.
     max_output = min(512, max(64, context // 4))
-    budget = max(0, context - max_output - 128)
+    # Vision token counts vary by architecture; reserve extra room, not a guarantee.
+    budget = max(0, context - max_output - 128 - (1024 if image_uri else 0))
     used = len(SYSTEM.encode("utf-8")) + len(question.encode("utf-8")) + 32
     if used > budget:
         raise ValueError("Question exceeds the conservative context budget; shorten it or raise context.")
@@ -27,7 +30,15 @@ def build_request(question: str, history: list[tuple[str, str]], context: int) -
             used += cost
     messages = [{"role": "system", "content": SYSTEM}]
     messages.extend(reversed(retained))
-    messages.append({"role": "user", "content": question})
+    content = question
+    if image_uri is not None:
+        if not image_uri.startswith("data:image/jpeg;base64,") or len(image_uri) > 3_000_000:
+            raise ValueError("Only bounded in-memory JPEG attachments are allowed.")
+        content = [
+            {"type": "text", "text": question},
+            {"type": "image_url", "image_url": {"url": image_uri}},
+        ]
+    messages.append({"role": "user", "content": content})
     return {"model": "local", "messages": messages, "stream": True,
             "max_tokens": max_output, "temperature": 0.3}
 
@@ -36,6 +47,8 @@ class StreamParser:
     def __init__(self):
         self.buffer = bytearray()
         self.done = False
+        self.completion_tokens: int | None = None
+        self.tokens_per_second: float | None = None
 
     def feed(self, data: bytes) -> list[str]:
         self.buffer.extend(data)
@@ -54,6 +67,14 @@ class StreamParser:
             obj = json.loads(payload)
             if "error" in obj:
                 raise ValueError("Server returned a stream error")
+            usage = obj.get("usage") or {}
+            tokens = usage.get("completion_tokens")
+            if type(tokens) is int and 0 <= tokens <= 10_000_000:
+                self.completion_tokens = tokens
+            timings = obj.get("timings") or {}
+            rate = timings.get("predicted_per_second")
+            if type(rate) in (int, float) and math.isfinite(rate) and 0 <= rate <= 1_000_000:
+                self.tokens_per_second = float(rate)
             for choice in obj.get("choices", []):
                 text = choice.get("delta", {}).get("content")
                 if isinstance(text, str):
