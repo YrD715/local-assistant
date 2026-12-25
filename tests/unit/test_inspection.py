@@ -2,10 +2,10 @@ import zipfile
 
 import pytest
 
+from local_assistant.inference.protocol import build_request
 from local_assistant.inspection.evidence import inspect_targets
 from local_assistant.inspection.readers import office_preview
 from local_assistant.inspection.scope import ScopeError, local_path
-from local_assistant.inference.protocol import build_request
 
 
 def test_text_evidence_and_redaction(tmp_path):
@@ -65,3 +65,11 @@ def test_zip_listing_does_not_extract(tmp_path):
     assert "inside.txt" in report
     assert "not extracted" not in report
     assert not (tmp_path.parent / "outside.txt").exists()
+
+
+def test_installed_app_directory_matching():
+    from local_assistant.inspection.windows_apps import installation_match
+
+    assert installation_match(r"C:\Program Files\Krita\bin\krita.exe", r"C:\Program Files\Krita")
+    assert not installation_match(r"C:\Program Files\Krita2\krita.exe", r"C:\Program Files\Krita")
+    assert not installation_match(r"C:\Program Files\Krita\krita.exe", r"C:\Program Files")

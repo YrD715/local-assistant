@@ -12,6 +12,7 @@ from local_assistant.inspection.readers import excerpt, preview
 from local_assistant.inspection.scope import ScopeError, local_path, redact, sensitive
 from local_assistant.inspection.windows_apps import (
     executable_info,
+    installed_app_info,
     local_documentation,
     shortcut_target,
 )
@@ -172,6 +173,11 @@ def inspect_targets(paths: tuple[str, ...], *, contents: bool = True,
             values = executable_info(path)
             add(path, "Application", f"Executable location: {path.parent}\n"
                 + ("\n".join(values) if values else "No Windows version resource found."))
+            if suffix == ".exe" and not cancelled():
+                installed = installed_app_info(path)
+                if installed:
+                    add(path, "Application", "Matching uninstall registry metadata (not verified):\n"
+                        + "\n".join(installed))
             if contents:
                 for doc in local_documentation(path):
                     if cancelled() or time.monotonic() > deadline:

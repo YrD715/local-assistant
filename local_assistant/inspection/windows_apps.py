@@ -1,6 +1,8 @@
 """Read Windows shortcut and executable metadata without opening applications."""
 
+import ntpath
 import os
+import time
 from pathlib import Path
 
 from local_assistant.inspection.scope import local_path
@@ -64,3 +66,70 @@ def local_documentation(path: Path) -> list[Path]:
         except (OSError, ValueError):
             continue
     return results[:3]
+
+
+def installation_match(executable: str, location: str) -> bool:
+    """Lexical Windows containment; never execute or follow uninstall commands."""
+    if not location or "%" in location or not ntpath.isabs(location):
+        return False
+    if location.startswith(("\\\\", "//")) or executable.startswith(("\\\\", "//")):
+        return False
+    root = ntpath.normcase(ntpath.normpath(location))
+    target = ntpath.normcase(ntpath.normpath(executable))
+    # Ignore drive roots and common catch-all directories.
+    if len([part for part in root.split("\\") if part]) < 3:
+        return False
+    try:
+        return ntpath.commonpath((target, root)) == root and target != root
+    except ValueError:
+        return False
+
+
+def installed_app_info(path: Path) -> list[str]:
+    """Match relevant uninstall metadata by install directory, not display name."""
+    if os.name != "nt":
+        return []
+    import winreg
+
+    key_name = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"
+    deadline = time.monotonic() + 3
+    visited = 0
+    matches = []
+    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        for view in (winreg.KEY_WOW64_64KEY, winreg.KEY_WOW64_32KEY):
+            try:
+                with winreg.OpenKey(hive, key_name, 0, winreg.KEY_READ | view) as base:
+                    count = winreg.QueryInfoKey(base)[0]
+                    for index in range(min(count, 2000)):
+                        if time.monotonic() > deadline or visited >= 4000:
+                            break
+                        visited += 1
+                        try:
+                            name = winreg.EnumKey(base, index)
+                            with winreg.OpenKey(base, name) as item:
+                                location, _ = winreg.QueryValueEx(item, "InstallLocation")
+                                if not isinstance(location, str) or not installation_match(
+                                    str(path), location
+                                ):
+                                    continue
+                                fields = []
+                                for key in ("DisplayName", "DisplayVersion", "Publisher"):
+                                    try:
+                                        value, _ = winreg.QueryValueEx(item, key)
+                                        if isinstance(value, str) and value.strip():
+                                            fields.append(f"{key}: {value.strip()[:256]}")
+                                    except OSError:
+                                        continue
+                                if fields:
+                                    matches.append((len(ntpath.normpath(location)), fields))
+                        except OSError:
+                            continue
+            except OSError:
+                continue
+    if not matches:
+        return []
+    best = max(length for length, _ in matches)
+    unique = {tuple(fields) for length, fields in matches if length == best}
+    if len(unique) != 1:
+        return ["Multiple installed-app registry records match; identity not confirmed."]
+    return list(next(iter(unique)))

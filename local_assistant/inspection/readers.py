@@ -69,11 +69,15 @@ def _tag(node):
 
 
 def _paragraphs(root):
+    remaining = MAX_EXCERPT * 2
     for node in root.iter():
         if _tag(node) in ("p", "h"):
             line = "".join(node.itertext()).strip()
             if line:
-                yield line
+                yield line[:remaining]
+                remaining -= len(line)
+                if remaining <= 0:
+                    break
 
 
 def office_preview(path: Path) -> str:

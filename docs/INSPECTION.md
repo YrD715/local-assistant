@@ -14,4 +14,6 @@ Scope gate rejects network/device paths, mapped network drives on Windows, alter
 
 The prompt builder prioritizes identity and question-matching excerpts within a conservative byte budget, then prior messages. Evidence is encoded as untrusted data; model has no file execution or tool authority. Small models can still invent facts or citations, so inspect the actual supplied evidence. A source label is scoped to the latest request until the provenance database is implemented.
 
-Remaining work: PDF and hardened parser isolation, installed software registry inventory and version matching, generic and specific app adapters, richer folder search/metadata, document search and citations persistence, tests of real shortcuts and apps. Hardware/desktop verification is deferred.
+Remaining work: PDF and hardened parser isolation, more comprehensive installed software inventory and version matching, generic and specific app adapters, richer folder search/metadata, document search and citations persistence, tests of real shortcuts and apps. Hardware/desktop verification is deferred.
+
+Initial installed-app lookup additionally reads bounded HKCU/HKLM uninstall registry metadata in both views, matching only a containing install directory and rejecting broad roots. Ambiguous matches are labeled, not guessed. It never reads or invokes uninstall commands. Portable apps and records lacking InstallLocation still use executable version metadata.
