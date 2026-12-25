@@ -29,3 +29,7 @@ Index incrementally: lightweight metadata pass; hash when needed; OCR/vision onl
 
 ## Maintenance
 User can inspect/edit/delete/reverify facts, prune cache, rebuild indexes, manage sessions, export selected knowledge and create versioned backups. Use SQLite backup API for consistent DB snapshots; include manifest, schema version and checksums of owned assets. Validate imports as untrusted, enforce safe paths, support preview and collision handling. Restore transactionally with pre-restore backup. Enforce quotas; evict reconstructible caches before durable knowledge. Test migration rollback and interrupted jobs.
+
+## Implemented schema v1 (Phase 2)
+
+The initial SQLite database contains sessions (ID, title, selected path list JSON, update timestamp) and messages (ID, session FK, role, content, creation time). Schema version is tracked via PRAGMA user_version; newer schemas are rejected without resetting. Foreign keys, cascade deletion, secure_delete, WAL and short busy timeout are enabled. The UI loads the latest 100 sessions and latest 100 questions per session, with bounded question size; additional history retrieval is a later phase. Private sessions are in-memory only. No assistant answers are generated or saved yet. Later migrations must add evidence, FTS, indexes and backup-before-upgrade without losing these records. Deletion is logical, not a guarantee of forensic erasure.

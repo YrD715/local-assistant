@@ -8,13 +8,17 @@ from typing import Sequence
 
 from local_assistant import __version__
 from local_assistant.core.diagnostics import collect_diagnostics
+from local_assistant.core.targets import TargetRequest
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Local Assistant development foundation")
+    parser = argparse.ArgumentParser(description="Local Assistant")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--doctor", action="store_true", help="Print local readiness information")
-    mode.add_argument("--smoke-report", type=Path, help="Run Qt smoke check and write JSON report")
+    mode.add_argument("--smoke-report", type=Path, help="Run isolated Qt smoke check")
+    parser.add_argument("--target", action="append", default=[], help="Selected file or folder")
+    parser.add_argument("--private", action="store_true", help="Open a private session")
+    parser.add_argument("--data-dir", type=Path, help="Explicit development data directory")
     parser.add_argument("--version", action="version", version=__version__)
     args = parser.parse_args(argv)
 
@@ -23,9 +27,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(json.dumps(report, indent=2))
         return 0 if report["runtime_ready"] else 1
 
-    # Import Qt only for GUI mode; doctor can diagnose missing Qt dependencies.
     try:
-        from local_assistant.ui.foundation import launch
+        request = TargetRequest.from_cli(args.target, args.private)
+        request.encode()
+    except ValueError as exc:
+        parser.error(str(exc))
+
+    try:
+        from local_assistant.ui.application import launch
     except ImportError as exc:
         if sys.stderr is not None:
             print(f"Qt is unavailable: {exc}. Run setup.bat.", file=sys.stderr)
@@ -34,4 +43,4 @@ def main(argv: Sequence[str] | None = None) -> int:
                 json.dumps({"ok": False, "error": str(exc)}), encoding="utf-8"
             )
         return 1
-    return launch(smoke_report=args.smoke_report)
+    return launch(request, smoke_report=args.smoke_report, data_dir=args.data_dir)

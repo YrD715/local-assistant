@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-Planning baseline accepted. Phase 1 implementation is present; Windows setup, CI and acceptance verification are pending. Phases 2–12 remain pending; keep this file current with actual commits and verification. The target is the full product, not a minimal chatbot.
+Planning baseline accepted. Phase 1 Windows CI and development frozen smoke build passed. Phase 2 implementation is present, verification pending. Phases 3–12 remain pending; keep this file current with actual commits and verification. The target is the full product, not a minimal chatbot.
 
 | Phase | Scope | Exit criteria |
 |---|---|---|
@@ -24,4 +24,10 @@ Build packaged smoke artifacts early (phases 2–3 onward) to surface Qt, subpro
 ## Phase 1 progress
 
 - Implemented: project configuration, Python 3.13 venv scripts, direct dependency pins and review, readiness window and CLI, unit/Qt tests, Windows CI and frozen smoke workflow.
-- Pending: actual Windows setup and tests, dependency graph verification and frozen smoke results. Do not mark Phase 1 complete until the exit criteria are evidenced.
+- Verified: Windows tests (run 51818722496) and frozen smoke build (run 51818722501) both succeeded, including setup and pip check. Phase 1 accepted. Full binary distribution license audit remains a release gate.
+
+## Phase 2 progress
+
+- Implemented: per-user app paths, atomic validated settings, SQLite schema v1 and session history, private memory-only sessions, lifecycle logging, no-model workspace and offline help, local target selection, single-instance lock and bounded same-user IPC, isolated frozen smoke test.
+- Added tests for settings, database persistence and privacy, malformed requests, workspace and IPC delivery.
+- Pending: Windows CI/frozen smoke results and practical restart/second-process verification. No model loading, answers, Explorer integration, or knowledge indexing yet. Do not mark Phase 2 accepted until verified.

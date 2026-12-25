@@ -44,3 +44,7 @@ Use small focused commits; update roadmap and relevant documentation with eviden
 From the repository root in PowerShell: `.\setup.bat`, `.\run.bat`, `.\test.bat`, `.\build.bat`. Setup installs direct runtime/dev pins via wheels in .venv, checks the dependency graph with pip check, and runs the CLI doctor. A missing llama-server is informational until the inference phase. No global install and no model downloads. Run `.\run.bat --doctor` independently for the readiness report.
 
 Windows CI runs the same scripts. The frozen smoke workflow checks the GUI event loop and runtime using an explicit JSON report. No production executable is published by CI at this phase. See DEPENDENCIES.md for the preliminary license/compatibility review.
+
+## Phase 2 workspace
+
+The default GUI now uses ui/application.py and ui/main_window.py; the original readiness window remains available via Diagnostics. Core settings, paths, target envelopes and session store live under core; Qt local IPC under windows. A standard launch uses the user's local app data. `run.bat --data-dir "C:\temporary\la-test"` creates an explicit isolated development profile, and `--target` (repeatable) and `--private` exercise target delivery. Frozen `--smoke-report` uses temporary isolated data and never touches real sessions. No inference or public-web work is performed.

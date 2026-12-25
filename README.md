@@ -2,7 +2,7 @@
 
 A free, local-first Windows desktop AI tutor, research assistant and searchable knowledge base. Right-click a file, folder or application shortcut to ask questions about it, or open the desktop launcher to explore saved knowledge. Local Assistant gathers relevant evidence before asking a local model to explain it.
 
-**Status: Phase 1 foundation implemented; Windows verification pending.** A development diagnostics window and CLI are available; chat and model loading are not implemented yet.
+**Status: Phase 2 application framework implemented; verification pending.** Phase 1 Windows tests and frozen smoke build passed. The session workspace, settings, private sessions, local data store and single-instance IPC are implemented. Model loading and AI answers are not available yet.
 
 ## Planned capabilities
 
@@ -45,3 +45,9 @@ cd local-assistant
 ```
 
 Run `.\test.bat` for lint/tests, `.\run.bat --doctor` for runtime readiness, or `.\build.bat` for a development-only single-file build. Setup uses the local .venv and does not download models, start llama-server or install shell integration. Missing llama-server is reported, not a setup failure. See [dependency review](docs/DEPENDENCIES.md).
+
+### Current workspace
+
+Open files or folders, drag local selections into the window, create saved or private sessions, record questions, adjust preferences and use offline Help and Diagnostics. Recorded questions are not sent to a model. Settings are preferences for the next inference phase. Saved data lives under `%LOCALAPPDATA%\LocalAssistant` and is not encrypted. Private session content remains in memory.
+
+For development testing, `.\run.bat --target "C:\path\to\file"` sends a selected path to the existing assistant instance; `--private` opens an ephemeral session. Explorer registration is a later phase. An explicit `--data-dir` selects an isolated development profile. No third-party app or selected file is executed.

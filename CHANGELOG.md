@@ -1,9 +1,17 @@
 # Changelog
 
+## Phase 2 — application framework (development)
+
+- Per-user local state, validated atomic settings, SQLite session persistence, private sessions and bounded lifecycle logs.
+- Workspace with session tabs, saved history, target selection and drag/drop, question recording, settings and offline help.
+- Single-instance local IPC and target delivery; no model or file execution.
+- Added tests and isolated packaged smoke path. Phase 2 verification pending.
+
+
 ## 0.1.0.dev0 — development foundation
 
 - Python 3.13 x64 environment setup, explicit venv launch/test/build scripts.
 - PyQt6 readiness window and read-only CLI diagnostics (Python, Qt, SQLite FTS5, llama-server PATH discovery).
 - Unit and Qt smoke tests; Windows CI and development-only PyInstaller smoke build.
 - Full product design preserved. No chat, model launch, indexing, repair or shell integration yet.
-- Windows execution and CI results must be verified before Phase 1 is accepted.
+- Windows tests and frozen smoke build passed (runs 51818722496 and 51818722501).
