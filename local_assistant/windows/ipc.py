@@ -10,6 +10,7 @@ from typing import Callable
 from PyQt6.QtCore import QLockFile, QObject, QTimer
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 
+from local_assistant.core.support import event
 from local_assistant.core.targets import MAX_FRAME, TargetRequest
 
 MAX_CLIENTS = 8
@@ -80,7 +81,8 @@ class InstanceGate(QObject):
             if request.request_id not in self.seen:
                 receiver(request)
                 self.seen.append(request.request_id)
-        except Exception:
+        except Exception as exc:
+            event("IPC_REQUEST_REJECTED", exc)
             # Do not return or log private target data.
             self._reply(sock, b"ERR\n")
         else:

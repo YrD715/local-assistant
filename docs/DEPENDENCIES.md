@@ -16,3 +16,5 @@ Only dependencies used by the foundation are installed; later subsystems will ad
 Setup enforces wheel-only installs on the user's Python 3.13 x64 and runs pip check. CI verifies installation and imports. Direct pins are deliberately not called a full lock. Before public binary release, freeze the verified dependency graph, check vulnerabilities, collect all applicable third-party license texts and source obligations, and record clean Windows verification. Development builds are not release-ready.
 
 No mandatory paid APIs, browser binaries, OCR engines, embeddings, models or llama-server downloads.
+
+Phase 4 adds `pywin32==311` on Windows for COM shortcut creation. [PyPI release](https://pypi.org/project/pywin32/311/) provides a Python 3.13 x64 wheel and PSF license metadata. Verify install and frozen imports through CI; audit its bundled notices before release.

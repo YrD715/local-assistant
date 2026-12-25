@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-Planning baseline accepted. Phase 1 Windows CI and development frozen smoke build passed. Phase 2 implementation is present, verification pending; Phase 3 initial inference is implemented. Phases 4–12 remain pending; keep this file current with actual commits and verification. The target is the full product, not a minimal chatbot.
+Planning baseline accepted. Phase 1 Windows CI and development frozen smoke build passed. Phase 2 implementation is present, verification pending; Phase 3 initial inference is implemented. Phase 4 initial integration is implemented; Phases 5–12 remain pending; keep this file current with actual commits and verification. The target is the full product, not a minimal chatbot.
 
 | Phase | Scope | Exit criteria |
 |---|---|---|
@@ -40,4 +40,11 @@ Build packaged smoke artifacts early (phases 2–3 onward) to surface Qt, subpro
 - Added explicit synthetic two-color vision probe, bounded user-selected image attachments, text benchmark, server-reported token metrics when available, and loopback fake HTTP streaming tests. Windows CI 51822700516 and frozen smoke 51822700585 passed; real hardware verification pending.
 - Still pending: actual CPU/GPU model smoke tests, native tool capability tests, full fake process lifecycle integration, remote TLS connection profiles, stronger projector compatibility rules, additional hardware settings, tokenizer-based budget, process orphan recovery and real server slot-release validation. Phase 3 is not accepted.
 
-- Advanced inference follow-up: validated batch, microbatch, KV cache, flash attention, mmap, reasoning, sampling, max output and timeout preferences; explicit text-only mode; existing single-model loopback connection (key held in memory); strict JSON probe; socket cancellation separate from unload. CI and real server verification pending. Remaining limitations are not closed by this commit.
+- Advanced inference follow-up: validated batch, microbatch, KV cache, flash attention, mmap, reasoning, sampling, max output and timeout preferences; explicit text-only mode; existing single-model loopback connection (key held in memory); strict JSON probe; socket cancellation separate from unload. Windows tests 51823355560 passed; frozen smoke and real server verification pending. Remaining limitations are not closed by this commit.
+
+## Phase 4 progress (initial Windows integration)
+
+- Explicit install/refresh and remove UI, classic per-user file/folder/background verbs, Desktop and Start menu shortcuts using Windows special folders, frozen initial copy to stable LocalAppData location, source-tree launcher, ownership markers and conflict guards.
+- Configurable global hotkey while running, read-only foreground executable lookup, tray open/hide/quit and private clipboard draft. Existing-instance requests focus the workspace. Integration work runs off the GUI thread.
+- Static Explorer verbs use Single selection; multi-item drag/drop remains available. Shortcut resolution and application metadata are Phase 5. Registration and clipboard tests use isolated test locations; no live Explorer integration test yet.
+- Pending: CI for this commit, actual Windows right-click/background/foreground behavior, second-process/manual testing, redirected folders, complete installer wizard, executable replacement and full uninstall (Phase 12). Native Windows 11 primary context menu remains optional. No claims of release readiness.

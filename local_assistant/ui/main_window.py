@@ -16,9 +16,12 @@ from PyQt6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
+    QStyle,
+    QSystemTrayIcon,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -31,8 +34,10 @@ from local_assistant.core.support import event
 from local_assistant.core.targets import TargetRequest
 from local_assistant.inference.engine import LocalEngine
 from local_assistant.ui.foundation import FoundationWindow
+from local_assistant.ui.integration_dialog import IntegrationDialog
 from local_assistant.ui.settings_dialog import SettingsDialog
 from local_assistant.ui.support_dialog import SupportDialog
+from local_assistant.windows.hotkey import Hotkey
 
 HELP = """Local Assistant — offline help
 
@@ -49,7 +54,13 @@ HELP = """Local Assistant — offline help
   not encrypted. Removing a saved session deletes its active database records,
   but is not a guarantee of forensic erasure or removal from backups.
 • The assistant will teach and explain, never perform automated repairs.
-• Explorer context menu installation, web research and indexing are later phases.
+• Use Windows integration to install or remove your own Explorer entries and
+  desktop/Start menu shortcuts. On Windows 11 look under Show more options.
+  Right-click a single item, or drag several items into the workspace.
+• The global hotkey (default Ctrl+Alt+A) selects the foreground executable when
+  available while the assistant is running. Hide to tray keeps it running.
+• Shortcut resolution, detailed application inspection, web research and indexing
+  are later phases.
 """
 
 
@@ -167,6 +178,9 @@ class MainWindow(QMainWindow):
         self.store = store
         self.engine = LocalEngine(self)
         self.active_page = None
+        self.hotkey = None
+        self.tray = None
+        self.desktop_enabled = False
         self.engine.state_changed.connect(self.model_state)
         self.engine.delta.connect(self.stream_text)
         self.engine.answer.connect(self.finish_answer)
@@ -176,6 +190,15 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("Local Assistant")
         self.resize(1050, 680)
         self.setAcceptDrops(True)
+        menu = self.menuBar().addMenu("Windows integration")
+        self.integration_action = menu.addAction("Install / remove integration…")
+        self.integration_action.triggered.connect(self.show_integration)
+        self.integration_action.setEnabled(False)
+        self.hide_action = menu.addAction("Hide to tray")
+        self.hide_action.triggered.connect(self.hide_to_tray)
+        self.hide_action.setEnabled(False)
+        clipboard_action = menu.addAction("Ask about clipboard text (private)")
+        clipboard_action.triggered.connect(self.ask_clipboard)
         root = QWidget()
         outer = QVBoxLayout(root)
         top = QHBoxLayout()
@@ -246,6 +269,96 @@ class MainWindow(QMainWindow):
         self.refresh_sessions()
         self.apply_settings()
         self.model_state("unloaded")
+
+    def initialize_desktop(self):
+        """Call only for a normal profile, never from isolated smoke tests."""
+        if self.desktop_enabled or os.name != "nt":
+            return
+        self.desktop_enabled = True
+        self.integration_action.setEnabled(True)
+        self.hotkey = Hotkey(self.receive_foreground)
+        QApplication.instance().installNativeEventFilter(self.hotkey)
+        self.configure_hotkey()
+        if QSystemTrayIcon.isSystemTrayAvailable():
+            icon = self.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon)
+            self.setWindowIcon(icon)
+            self.tray = QSystemTrayIcon(icon, self)
+            self.tray.setToolTip("Local Assistant")
+            menu = QMenu(self)
+            menu.addAction("Open Local Assistant", self.focus_workspace)
+            menu.addAction("Quit Local Assistant", self.quit_from_tray)
+            self.tray.setContextMenu(menu)
+            self.tray.activated.connect(self.tray_activated)
+            self.tray.show()
+            self.hide_action.setEnabled(True)
+
+    def configure_hotkey(self):
+        if self.hotkey is not None:
+            try:
+                message = self.hotkey.configure(self.settings)
+            except OSError as exc:
+                event("HOTKEY_SETUP_FAILED", exc)
+                message = "Global hotkey unavailable; see Support report."
+            self.statusBar().showMessage(message)
+
+    def shutdown_desktop(self):
+        if self.hotkey is not None:
+            self.hotkey.unregister()
+            QApplication.instance().removeNativeEventFilter(self.hotkey)
+            self.hotkey = None
+        if self.tray is not None:
+            self.tray.hide()
+
+    def focus_workspace(self):
+        if self.isMinimized():
+            self.showNormal()
+        else:
+            self.show()
+        self.raise_()
+        self.activateWindow()
+        if not self.isActiveWindow():
+            QApplication.alert(self, 2500)
+
+    def receive_foreground(self, path):
+        if path:
+            try:
+                request = TargetRequest.from_cli([path])
+                request.encode()
+                self.receive(request)
+                return
+            except (ValueError, OSError, sqlite3.Error) as exc:
+                event("FOREGROUND_TARGET_FAILED", exc)
+        self.focus_workspace()
+        self.statusBar().showMessage(
+            "No accessible foreground executable; select a file or folder manually.", 8000
+        )
+
+    def show_integration(self):
+        if self.desktop_enabled:
+            IntegrationDialog(self.paths.root, self).exec()
+
+    def tray_activated(self, reason):
+        if reason in (QSystemTrayIcon.ActivationReason.Trigger,
+                      QSystemTrayIcon.ActivationReason.DoubleClick):
+            self.focus_workspace()
+
+    def hide_to_tray(self):
+        if self.tray is not None and self.tray.isVisible():
+            self.hide()
+
+    def quit_from_tray(self):
+        self.close()
+        QApplication.instance().quit()
+
+    def ask_clipboard(self):
+        text = QApplication.clipboard().text()
+        if not text.strip() or len(text) > MAX_QUESTION:
+            QMessageBox.information(self, "Clipboard", "No text or text exceeds 16,000 characters.")
+            return
+        self.receive(TargetRequest(private=True), focus=False)
+        self.tabs.currentWidget().composer.setPlainText(text)
+        self.focus_workspace()
+        self.statusBar().showMessage("Clipboard copied to a private draft; review before asking.", 8000)
 
     def load_model(self):
         key = ""
@@ -335,6 +448,7 @@ class MainWindow(QMainWindow):
         SupportDialog(self.paths.root, self).exec()
 
     def closeEvent(self, event):
+        self.shutdown_desktop()
         self.engine.close()
         super().closeEvent(event)
 
@@ -391,10 +505,7 @@ class MainWindow(QMainWindow):
                 self.refresh_sessions()
         self.open_session(session)
         if focus:
-            self.showNormal()
-            self.raise_()
-            self.activateWindow()
-            QApplication.alert(self, 2500)
+            self.focus_workspace()
 
     def open_saved(self, item: QListWidgetItem) -> None:
         session = self.store.get(item.data(Qt.ItemDataRole.UserRole))
@@ -467,6 +578,7 @@ class MainWindow(QMainWindow):
                     self.engine.stop()
                 self.settings = updated
                 self.apply_settings()
+                self.configure_hotkey()
             except (ValueError, OSError) as exc:
                 event("SETTINGS_SAVE_FAILED", exc)
                 QMessageBox.warning(self, "Settings", "Settings could not be saved.")

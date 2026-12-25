@@ -89,6 +89,16 @@ class SettingsDialog(QDialog):
         self.advanced = QCheckBox()
         self.advanced.setChecked(settings.advanced)
         form.addRow("Advanced view preference", self.advanced)
+        self.hotkey_enabled = QCheckBox()
+        self.hotkey_enabled.setChecked(settings.hotkey_enabled)
+        form.addRow("Enable global hotkey while running", self.hotkey_enabled)
+        self.hotkey_modifier = self._combo(
+            form, "Hotkey modifiers", ("Ctrl+Alt", "Ctrl+Shift", "Alt+Shift"),
+            settings.hotkey_modifier
+        )
+        self.hotkey_key = self._combo(
+            form, "Hotkey letter", tuple("ABCDEFGHIJKLMNOPQRSTUVWXYZ"), settings.hotkey_key
+        )
         self.on_top = QCheckBox()
         self.on_top.setChecked(settings.always_on_top)
         form.addRow("Keep window on top", self.on_top)
@@ -160,4 +170,7 @@ class SettingsDialog(QDialog):
             max_output=self.output.value(), temperature=self.temperature.value(),
             top_p=self.top_p.value(), top_k=self.top_k.value(),
             startup_timeout=self.start_timeout.value(), response_timeout=self.response_timeout.value(),
+            hotkey_enabled=self.hotkey_enabled.isChecked(),
+            hotkey_modifier=self.hotkey_modifier.currentText(),
+            hotkey_key=self.hotkey_key.currentText(),
         )

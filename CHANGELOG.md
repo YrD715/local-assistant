@@ -1,5 +1,12 @@
 # Changelog
 
+## Phase 4 — initial Windows integration
+
+- Explicit per-user Explorer verbs, Desktop/Start shortcuts, stable initial frozen executable copy, source-tree launcher, ownership guards and integration removal.
+- Configurable global hotkey, foreground executable lookup, tray access, private clipboard draft and support events.
+- Added Windows registry/COM and command planning tests. Actual Explorer and hardware verification pending. Full uninstall and update replacement deferred.
+
+
 ## Phase 3 — advanced inference and existing local server
 
 - Advanced validated model/server preferences, explicit text-only projector mode, existing single-model loopback connection, strict JSON probe, and separate client-side cancellation.

@@ -52,15 +52,14 @@ def launch(request: TargetRequest, smoke_report: Path | None = None,
             if incoming.paths or incoming.private:
                 window.receive(incoming)
             else:
-                window.showNormal()
-                window.raise_()
-                window.activateWindow()
-                QApplication.alert(window, 2500)
+                window.focus_workspace()
 
         gate.listen(receive)
         if request.paths or request.private:
             window.receive(request, focus=False)
         window.show()
+        if not smoke_report and data_dir is None:
+            window.initialize_desktop()
         if smoke_report:
             def finish() -> None:
                 try:
@@ -92,8 +91,10 @@ def launch(request: TargetRequest, smoke_report: Path | None = None,
             )
         return 1
     finally:
-        if window is not None and not window.engine.closed:
-            window.engine.close()
+        if window is not None:
+            window.shutdown_desktop()
+            if not window.engine.closed:
+                window.engine.close()
         if previous_hook is not None:
             sys.excepthook = previous_hook
         if gate is not None:

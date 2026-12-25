@@ -37,6 +37,9 @@ class Settings:
     response_timeout: int = 180
     connection_mode: str = "managed"
     external_port: int = 8080
+    hotkey_enabled: bool = True
+    hotkey_modifier: str = "Ctrl+Alt"
+    hotkey_key: str = "A"
 
     def __post_init__(self) -> None:
         for name in ("model_path", "server_path", "projector_path"):
@@ -77,7 +80,13 @@ class Settings:
                 raise ValueError(f"Invalid {name}")
         if self.batch_size and self.micro_batch_size > self.batch_size:
             raise ValueError("Micro batch must not exceed batch size")
-        for name in ("advanced", "always_on_top"):
+        if self.hotkey_modifier not in ("Ctrl+Alt", "Ctrl+Shift", "Alt+Shift"):
+            raise ValueError("Invalid hotkey modifier")
+        if not isinstance(self.hotkey_key, str) or len(self.hotkey_key) != 1 or not (
+            "A" <= self.hotkey_key <= "Z"
+        ):
+            raise ValueError("Invalid hotkey key")
+        for name in ("advanced", "always_on_top", "hotkey_enabled"):
             if type(getattr(self, name)) is not bool:
                 raise ValueError(f"Invalid {name}")
 

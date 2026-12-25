@@ -24,3 +24,7 @@ After access to the target laptop and desktop is restored, record the actual ser
 The Text benchmark and Test vision buttons also write nonpersonal measurements and probe outcome to the support report. HTTP rejection status is retained. The vision probe uses generated color swatches only. Attachments and test-generated text are not logged. If vision is inconclusive, the model may still support image input; record the support report and model/build information for later diagnosis.
 
 Advanced settings startup failures, strict JSON probe results and existing-local connection failures are recorded using fixed event codes and source locations. API keys and model IDs are not logged. A cancel event records that the client connection was interrupted, not proof of server slot release.
+
+## Windows integration errors
+
+Use Windows integration > Install / remove integration. If registration fails, capture Support report (SHELL_INTEGRATION_INSTALL_FAILED / SHELL_INTEGRATION_REMOVE_FAILED). Partial owned entries may remain; use the remove operation and retry. Do not delete unrelated registry keys. The support log also records HOTKEY_REGISTRATION_FAILED (another app may own that combination), HOTKEY_SETUP_FAILED, FOREGROUND_LOOKUP_FAILED, FOREGROUND_TARGET_FAILED and IPC_REQUEST_REJECTED. Paths and clipboard text are excluded. Record which action failed and whether it was a file, directory, background or shortcut. Right-click Show more options may be necessary on Windows 11.

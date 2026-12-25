@@ -2,7 +2,7 @@
 
 A free, local-first Windows desktop AI tutor, research assistant and searchable knowledge base. Right-click a file, folder or application shortcut to ask questions about it, or open the desktop launcher to explore saved knowledge. Local Assistant gathers relevant evidence before asking a local model to explain it.
 
-**Status: Phase 3 initial local inference implemented; hardware verification pending.** Phase 1 Windows tests and frozen smoke build passed. Phase 2 frozen build passed; its CI test-ID issue is addressed. The workspace includes local model loading, text streaming and support reporting. Explicit image attachments after a successful synthetic vision test and a text benchmark are implemented; real model verification is pending. Indexing, web research and Explorer integration are not yet available.
+**Status: Phase 3 initial local inference implemented; hardware verification pending.** Phase 1 Windows tests and frozen smoke build passed. Phase 2 frozen build passed; its CI test-ID issue is addressed. The workspace includes local model loading, text streaming and support reporting. Explicit image attachments after a successful synthetic vision test and a text benchmark are implemented; real model verification is pending. Initial Explorer integration is implemented; indexing and web research are not yet available.
 
 ## Planned capabilities
 
@@ -61,3 +61,7 @@ Open **Support report** in the toolbar to preview, copy or save diagnostics with
 Choose a GGUF in Settings, keep CPU for a CPU-only laptop, save, then click Load model. A unique strong same-folder mmproj match is selected automatically; generic or ambiguous candidates require a manual override. Projector loading does not prove image inference: use Test vision to check two synthetic images before attaching a local image to a question. Stop/unload cancels by terminating only the owned server, so reloading is required. Real model validation is deferred; see the roadmap.
 
 Advanced Settings includes batch, KV cache, sampling, memory mapping, reasoning and timeout options. Existing-local connects to a trusted single-model server on 127.0.0.1 without taking process ownership. Test JSON checks strict instruction output. Cancel answer interrupts the client connection; Unload / disconnect is separate. Server-side cancellation behavior remains unverified.
+
+### Windows integration (development)
+
+After updating, rerun setup.bat to install pywin32. Open the normal workspace, then **Windows integration > Install / remove integration** and choose Install / refresh. On Windows 11, right-click a single file or folder (or folder/desktop background) and choose Local Assistant, under Show more options if needed. Desktop and Start menu shortcuts open the workspace. While the app is running, Ctrl+Alt+A selects the foreground executable where accessible; change or disable the shortcut in Settings. Hide to tray keeps the app available. Clipboard assistance opens a private draft and does not automatically send it to a model. Actual Explorer behavior and hardware tests are pending. Remove integration retains the app and knowledge. Shortcut resolution and application-specific evidence are not implemented yet.
