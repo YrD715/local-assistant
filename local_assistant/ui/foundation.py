@@ -31,7 +31,7 @@ class FoundationWindow(QMainWindow):
         title.setFont(font)
         layout.addWidget(title)
         description = QLabel(
-            "Development readiness check. Chat, model loading and Windows integration "
+            "Development readiness check. Model loading is managed in the main workspace. Windows integration "
             "are not implemented yet."
         )
         description.setWordWrap(True)
@@ -58,7 +58,7 @@ class FoundationWindow(QMainWindow):
         server = (
             "llama-server found on PATH (not started)."
             if report["llama_server_on_path"]
-            else "llama-server not found on PATH; model support is a later phase."
+            else "llama-server not found on PATH; select the executable in Settings."
         )
         self.status.setText(f"{ready} {server}")
 

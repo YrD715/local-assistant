@@ -117,6 +117,27 @@ class SessionStore:
                 "UPDATE sessions SET updated_at=? WHERE id=?", (now(), session.id)
             )
 
+    def messages(self, session: Session) -> list[tuple[str, str]]:
+        if session.private:
+            return []
+        rows = self.conn.execute(
+            "SELECT role,content FROM messages WHERE session_id=? "
+            "ORDER BY id DESC LIMIT ?", (session.id, MAX_HISTORY)
+        ).fetchall()
+        return list(reversed(rows))
+
+    def add_answer(self, session: Session, answer: str) -> None:
+        if session.private or not answer.strip() or len(answer) > 100000:
+            raise ValueError("Invalid persisted answer")
+        with self.conn:
+            self.conn.execute(
+                "INSERT INTO messages(session_id,role,content,created_at) VALUES (?,?,?,?)",
+                (session.id, "assistant", answer, now()),
+            )
+            self.conn.execute(
+                "UPDATE sessions SET updated_at=? WHERE id=?", (now(), session.id)
+            )
+
     def delete(self, session_id: str) -> None:
         with self.conn:
             self.conn.execute("DELETE FROM sessions WHERE id=?", (session_id,))

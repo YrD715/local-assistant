@@ -2,7 +2,7 @@
 
 A free, local-first Windows desktop AI tutor, research assistant and searchable knowledge base. Right-click a file, folder or application shortcut to ask questions about it, or open the desktop launcher to explore saved knowledge. Local Assistant gathers relevant evidence before asking a local model to explain it.
 
-**Status: Phase 2 application framework implemented; verification pending.** Phase 1 Windows tests and frozen smoke build passed. The session workspace, settings, private sessions, local data store and single-instance IPC are implemented. Model loading and AI answers are not available yet.
+**Status: Phase 3 initial local inference implemented; hardware verification pending.** Phase 1 Windows tests and frozen smoke build passed. Phase 2 frozen build passed; its CI test-ID issue is addressed. The workspace includes local model loading, text streaming and support reporting. Vision, indexing, web research and Explorer integration are not yet available.
 
 ## Planned capabilities
 
@@ -48,6 +48,14 @@ Run `.\test.bat` for lint/tests, `.\run.bat --doctor` for runtime readiness, or 
 
 ### Current workspace
 
-Open files or folders, drag local selections into the window, create saved or private sessions, record questions, adjust preferences and use offline Help and Diagnostics. Recorded questions are not sent to a model. Settings are preferences for the next inference phase. Saved data lives under `%LOCALAPPDATA%\LocalAssistant` and is not encrypted. Private session content remains in memory.
+Open files or folders, drag local selections into the window, create saved or private sessions, record questions, adjust preferences and use offline Help and Diagnostics. Use Settings, Load model and Ask selected session to send a question to a managed local model; Save question only records it. Selected targets are not inspected yet. Saved data lives under `%LOCALAPPDATA%\LocalAssistant` and is not encrypted. Private session content remains in memory.
 
 For development testing, `.\run.bat --target "C:\path\to\file"` sends a selected path to the existing assistant instance; `--private` opens an ephemeral session. Explorer registration is a later phase. An explicit `--data-dir` selects an isolated development profile. No third-party app or selected file is executed.
+
+### Error collection
+
+Open **Support report** in the toolbar to preview, copy or save diagnostics without sharing conversation contents. If the GUI cannot start, run `.\run.bat --support-report`. See [support guide](docs/SUPPORT.md).
+
+### Initial inference
+
+Choose a GGUF in Settings, keep CPU for a CPU-only laptop, save, then click Load model. A unique strong same-folder mmproj match is selected automatically; generic or ambiguous candidates require a manual override. Projector loading does not yet prove image inference. Stop/unload cancels by terminating only the owned server, so reloading is required. Real model validation is deferred; see the roadmap.

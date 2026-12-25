@@ -32,3 +32,9 @@ Python handles metadata, file discovery, deterministic routing, search, filterin
 
 ## Benchmarks and evaluation
 Probe text, vision (if selected), structured JSON, optional tool calling, prompt and generation speed, image latency, RAM/VRAM when measurable, context limits. Report actual model/build/hardware and uncertainties. Size does not guarantee accuracy; test teaching, source grounding and refusal to invent evidence with small CPU models. Schedule one inference at a time by default and yield background work between units.
+
+## Initial implementation
+
+The first managed engine requires an installed build with --api-key, loopback host, port and model/context/thread options. It probes --help, uses an explicit argument array, removes server-controlled environment settings, uses a random local API key, checks health and authenticated models endpoint, and checks that anonymous access is rejected. Only its owned process is stopped. CPU projector offload is explicitly disabled when supported; otherwise startup fails rather than silently using GPU. Automatic projector selection is deliberately conservative (unique exact normalized identity), with manual override for ambiguous/generic names. The header reader is bounded and supports little-endian GGUF v2/v3. No image request/probe yet; successful loading is not proof of vision capability.
+
+Text chat uses bounded streaming and a conservative byte-based budget; answers are saved only after a complete response, private answers stay in memory. Cancel currently unloads the model. Model startup and generation execute in background threads. Raw server logs are discarded; only fixed startup error categories are logged. Real server versions, model files and drivers have not been manually tested. Remaining phase 3 work is listed in ROADMAP.md.

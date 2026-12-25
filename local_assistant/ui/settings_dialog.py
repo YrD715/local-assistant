@@ -26,7 +26,7 @@ class SettingsDialog(QDialog):
         self.resize(660, 480)
         layout = QVBoxLayout(self)
         intro = QLabel(
-            "Model and web preferences are saved for later phases. No model or website "
+            "Model preferences apply when you load the model. Web research is a later phase. No model or website "
             "is opened by saving these settings."
         )
         intro.setWordWrap(True)

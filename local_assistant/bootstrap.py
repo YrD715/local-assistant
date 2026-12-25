@@ -15,6 +15,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Local Assistant")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--doctor", action="store_true", help="Print local readiness information")
+    mode.add_argument("--support-report", action="store_true", help="Print local support report")
     mode.add_argument("--smoke-report", type=Path, help="Run isolated Qt smoke check")
     parser.add_argument("--target", action="append", default=[], help="Selected file or folder")
     parser.add_argument("--private", action="store_true", help="Open a private session")
@@ -26,6 +27,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         report = collect_diagnostics()
         print(json.dumps(report, indent=2))
         return 0 if report["runtime_ready"] else 1
+
+    if args.support_report:
+        from local_assistant.core.paths import AppPaths
+        from local_assistant.core.support import report_text
+
+        root = args.data_dir or AppPaths.default().root
+        print(report_text(root))
+        return 0
 
     try:
         request = TargetRequest.from_cli(args.target, args.private)

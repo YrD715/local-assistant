@@ -14,7 +14,7 @@ def test_roundtrip(tmp_path):
     b"{}\n",
     b"x" * (MAX_FRAME + 1),
     b'{"version":1,"id":"bad","paths":[],"private":false}\n',
-])
+], ids=["missing-fields", "oversized-frame", "bad-request-id"])
 def test_bad_frame(payload):
     with pytest.raises(ValueError):
         TargetRequest.decode(payload)

@@ -36,3 +36,6 @@ screenshots/
 .vscode/
 .idea/
 Thumbs.db
+
+# Local support exports
+LocalAssistant-support*.json

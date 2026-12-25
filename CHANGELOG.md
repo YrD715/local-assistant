@@ -1,5 +1,12 @@
 # Changelog
 
+## Phase 3 — initial local inference and support reporting
+
+- GGUF metadata, split discovery, conservative mmproj matching, safe managed llama-server launch, text streaming, cancel/unload and session answers.
+- Support report preview/copy/save and CLI, privacy-conscious failure logging.
+- Fixed oversized pytest test IDs on Windows. Hardware tests deferred; CI and remaining inference work pending.
+
+
 ## Phase 2 — application framework (development)
 
 - Per-user local state, validated atomic settings, SQLite session persistence, private sessions and bounded lifecycle logs.

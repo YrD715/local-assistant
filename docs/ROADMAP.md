@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-Planning baseline accepted. Phase 1 Windows CI and development frozen smoke build passed. Phase 2 implementation is present, verification pending. Phases 3–12 remain pending; keep this file current with actual commits and verification. The target is the full product, not a minimal chatbot.
+Planning baseline accepted. Phase 1 Windows CI and development frozen smoke build passed. Phase 2 implementation is present, verification pending; Phase 3 initial inference is implemented. Phases 4–12 remain pending; keep this file current with actual commits and verification. The target is the full product, not a minimal chatbot.
 
 | Phase | Scope | Exit criteria |
 |---|---|---|
@@ -30,4 +30,11 @@ Build packaged smoke artifacts early (phases 2–3 onward) to surface Qt, subpro
 
 - Implemented: per-user app paths, atomic validated settings, SQLite schema v1 and session history, private memory-only sessions, lifecycle logging, no-model workspace and offline help, local target selection, single-instance lock and bounded same-user IPC, isolated frozen smoke test.
 - Added tests for settings, database persistence and privacy, malformed requests, workspace and IPC delivery.
-- Pending: Windows CI/frozen smoke results and practical restart/second-process verification. No model loading, answers, Explorer integration, or knowledge indexing yet. Do not mark Phase 2 accepted until verified.
+- Frozen build passed (51821093905). CI run 51821093944 reported 19 passed, 2 errors because pytest put an oversized parameter-derived test name into a Windows environment variable. Explicit short test IDs added; rerun pending. Practical restart/second-process verification remains pending.
+
+## Phase 3 progress (initial inference)
+
+- Implemented bounded GGUF metadata and split filename discovery, conservative projector matching and manual override, safe argv and server option detection, owned loopback authenticated process, health/auth checks, text streaming, cancellation by unload, idle unload, context budgeting and saved/private answers.
+- Support report with bounded lifecycle logs, fixed failure categories and safe exception locations; CLI recovery path and user-controlled report export.
+- Added fixture tests for model discovery, safe CPU flags, streaming and context budget plus support redaction. Real hardware testing deliberately deferred while maintainer is away; CI remains enabled.
+- Still pending: actual CPU/GPU model smoke tests, verified image capability and image inputs, full fake-server integration, capability probes/benchmarking, external connection profiles, stronger projector compatibility rules, comprehensive hardware settings, tokenizer-based budget, process orphan recovery and robust cancellation semantics without unloading. Phase 3 is not accepted.

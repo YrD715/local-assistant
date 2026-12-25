@@ -4,7 +4,7 @@ import os
 import sqlite3
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QFont
+from PyQt6.QtGui import QFont, QTextCursor
 from PyQt6.QtWidgets import (
     QApplication,
     QDialog,
@@ -25,9 +25,12 @@ from PyQt6.QtWidgets import (
 from local_assistant.core.paths import AppPaths
 from local_assistant.core.settings import Settings, save_settings
 from local_assistant.core.store import MAX_HISTORY, MAX_QUESTION, Session, SessionStore
+from local_assistant.core.support import event
 from local_assistant.core.targets import TargetRequest
+from local_assistant.inference.engine import LocalEngine
 from local_assistant.ui.foundation import FoundationWindow
 from local_assistant.ui.settings_dialog import SettingsDialog
+from local_assistant.ui.support_dialog import SupportDialog
 
 HELP = """Local Assistant — offline help
 
@@ -37,9 +40,9 @@ HELP = """Local Assistant — offline help
 • Saved sessions and questions survive restarts. A private session keeps
   questions and selected paths in memory only; closing its tab discards them.
 • Settings lets you choose a GGUF and prepare CPU/GPU and context preferences.
-  Model loading and answers are not available until the inference phase.
-• Diagnostics checks Python, Qt, SQLite and llama-server on PATH. It does not
-  launch the server. Run setup.bat if development dependencies are missing.
+  Use Load model and Ask to generate local answers. Selected files are not read yet.
+• Diagnostics checks Python, Qt, SQLite and llama-server on PATH. Support report
+  collects local error codes and traceback locations. Review it before sharing.
 • Data is stored under your Windows local application data folder. SQLite is
   not encrypted. Removing a saved session deletes its active database records,
   but is not a guarantee of forensic erasure or removal from backups.
@@ -55,6 +58,7 @@ class SessionPage(QWidget):
         self.store = store
         self.changed = changed
         self.private_questions: list[str] = []
+        self.private_messages: list[tuple[str, str]] = []
         layout = QVBoxLayout(self)
         target = QLabel("Selected target(s):" if session.paths else "General assistance")
         layout.addWidget(target)
@@ -65,7 +69,7 @@ class SessionPage(QWidget):
             layout.addWidget(paths)
         status = QLabel(
             ("Private session • " if session.private else "Saved session • ")
-            + "No model loaded. Questions can be recorded; answers are not available yet."
+            + "Selected paths are labels only; file contents are not inspected yet."
         )
         status.setWordWrap(True)
         layout.addWidget(status)
@@ -74,7 +78,7 @@ class SessionPage(QWidget):
         self.history.setAccessibleName("Recorded questions")
         layout.addWidget(self.history, 1)
         self.composer = QPlainTextEdit()
-        self.composer.setPlaceholderText("Write a question to keep for the inference phase…")
+        self.composer.setPlaceholderText("Write a question…")
         self.composer.setAccessibleName("Question")
         self.composer.setMaximumHeight(120)
         layout.addWidget(self.composer)
@@ -84,14 +88,26 @@ class SessionPage(QWidget):
         self.refresh()
 
     def refresh(self) -> None:
-        questions = (
-            self.private_questions if self.session.private else self.store.questions(self.session)
-        )
-        header = f"Latest {MAX_HISTORY} questions (maximum)\n\n"
+        messages = self.messages()
         self.history.setPlainText(
-            header + "\n\n".join(f"You: {question}" for question in questions)
-            if questions else "No recorded questions."
+            "\n\n".join(
+                f"{'You' if role == 'user' else 'Assistant'}: {text}"
+                for role, text in messages
+            ) if messages else "No recorded questions."
         )
+        self.history.moveCursor(QTextCursor.MoveOperation.End)
+
+    def messages(self):
+        return (
+            self.private_messages if self.session.private else self.store.messages(self.session)
+        )
+
+    def record_answer(self, answer):
+        if self.session.private:
+            self.private_messages.append(("assistant", answer))
+        else:
+            self.store.add_answer(self.session, answer)
+        self.refresh()
 
     def save_question(self) -> None:
         text = self.composer.toPlainText().strip()
@@ -104,13 +120,15 @@ class SessionPage(QWidget):
                     QMessageBox.warning(self, "Private session", "Private question limit reached.")
                     return
                 self.private_questions.append(text)
+                self.private_messages.append(("user", text))
             else:
                 self.store.add_question(self.session, text)
             self.composer.clear()
             self.refresh()
             if not self.session.private:
                 self.changed()
-        except (sqlite3.Error, ValueError):
+        except (sqlite3.Error, ValueError) as exc:
+            event("QUESTION_SAVE_FAILED", exc)
             QMessageBox.warning(self, "Save failed", "Question was not saved. Try again.")
 
 
@@ -120,6 +138,12 @@ class MainWindow(QMainWindow):
         self.paths = paths
         self.settings = settings
         self.store = store
+        self.engine = LocalEngine(self)
+        self.active_page = None
+        self.engine.state_changed.connect(self.model_state)
+        self.engine.delta.connect(self.stream_text)
+        self.engine.answer.connect(self.finish_answer)
+        self.engine.failed.connect(self.model_error)
         self.setWindowTitle("Local Assistant")
         self.resize(1050, 680)
         self.setAcceptDrops(True)
@@ -133,6 +157,7 @@ class MainWindow(QMainWindow):
             ("Open folder", self.choose_folder),
             ("Settings", self.edit_settings),
             ("Diagnostics", self.show_diagnostics),
+            ("Support report", self.show_support),
             ("Help", self.show_help),
         ):
             button = QPushButton(label)
@@ -142,6 +167,19 @@ class MainWindow(QMainWindow):
         self.banner = QLabel()
         self.banner.setWordWrap(True)
         outer.addWidget(self.banner)
+        controls = QHBoxLayout()
+        self.load_button = QPushButton("Load model")
+        self.load_button.clicked.connect(lambda: self.engine.load(self.settings))
+        controls.addWidget(self.load_button)
+        self.stop_button = QPushButton("Stop / unload")
+        self.stop_button.clicked.connect(self.engine.stop)
+        controls.addWidget(self.stop_button)
+        self.ask_button = QPushButton("Ask selected session")
+        self.ask_button.clicked.connect(self.ask)
+        controls.addWidget(self.ask_button)
+        self.model_status = QLabel("Model unloaded")
+        controls.addWidget(self.model_status, 1)
+        outer.addLayout(controls)
         body = QHBoxLayout()
         sidebar = QVBoxLayout()
         sidebar.addWidget(QLabel("Saved sessions (latest 100)"))
@@ -163,6 +201,67 @@ class MainWindow(QMainWindow):
         self.diagnostics = None
         self.refresh_sessions()
         self.apply_settings()
+        self.model_state("unloaded")
+
+    def model_state(self, state):
+        self.model_status.setText("Model: " + state)
+        self.load_button.setEnabled(state == "unloaded")
+        self.ask_button.setEnabled(state == "ready")
+        self.stop_button.setEnabled(state != "unloaded")
+        if state in ("ready", "unloaded") and self.active_page is not None:
+            self.active_page.refresh()
+            self.active_page = None
+
+    def ask(self):
+        page = self.tabs.currentWidget()
+        if page is None:
+            self.receive(TargetRequest(), focus=False)
+            page = self.tabs.currentWidget()
+        question = page.composer.toPlainText().strip()
+        if not question or len(question) > MAX_QUESTION:
+            QMessageBox.warning(self, "Question", "Enter a question first.")
+            return
+        if page.session.private and len(page.private_questions) >= MAX_HISTORY:
+            QMessageBox.warning(self, "Question", "Private session question limit reached.")
+            return
+        history = list(page.messages())
+        # Record before sending; errors do not erase the user's question.
+        page.save_question()
+        if page.composer.toPlainText():
+            return
+        self.active_page = page
+        if not self.engine.generate(question, history):
+            self.active_page = None
+            return
+        page.history.appendPlainText("\nAssistant: ")
+
+    def stream_text(self, text):
+        if self.active_page is not None:
+            editor = self.active_page.history
+            editor.moveCursor(QTextCursor.MoveOperation.End)
+            editor.insertPlainText(text)
+            editor.ensureCursorVisible()
+
+    def finish_answer(self, answer):
+        if self.active_page is None:
+            return
+        try:
+            self.active_page.record_answer(answer)
+        except (sqlite3.Error, ValueError) as exc:
+            event("ANSWER_SAVE_FAILED", exc)
+            QMessageBox.warning(self, "Save failed", "Answer could not be saved.")
+        self.active_page = None
+
+    def model_error(self, message):
+        self.model_status.setText(message)
+        QMessageBox.warning(self, "Local model", message)
+
+    def show_support(self):
+        SupportDialog(self.paths.root, self).exec()
+
+    def closeEvent(self, event):
+        self.engine.close()
+        super().closeEvent(event)
 
     def apply_settings(self) -> None:
         font = QFont(QApplication.font())
@@ -175,7 +274,7 @@ class MainWindow(QMainWindow):
         model = "GGUF selected" if self.settings.model_path else "No GGUF selected"
         self.banner.setText(
             f"{model} · {self.settings.hardware.upper()} preference · "
-            f"{self.settings.context_size:,} context tokens · Inference not implemented"
+            f"{self.settings.context_size:,} context tokens · Local inference"
         )
 
     def refresh_sessions(self) -> None:
@@ -228,6 +327,9 @@ class MainWindow(QMainWindow):
 
     def close_tab(self, index: int) -> None:
         page = self.tabs.widget(index)
+        if page is self.active_page:
+            self.active_page = None
+            self.engine.stop()
         self.tabs.removeTab(index)
         page.deleteLater()
 
@@ -285,9 +387,12 @@ class MainWindow(QMainWindow):
             try:
                 updated = dialog.value()
                 save_settings(self.paths.settings, updated)
+                if updated != self.settings and self.engine.state != "unloaded":
+                    self.engine.stop()
                 self.settings = updated
                 self.apply_settings()
-            except (ValueError, OSError):
+            except (ValueError, OSError) as exc:
+                event("SETTINGS_SAVE_FAILED", exc)
                 QMessageBox.warning(self, "Settings", "Settings could not be saved.")
 
     def show_diagnostics(self) -> None:

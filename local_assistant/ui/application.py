@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+import sys
 import tempfile
 from pathlib import Path
 
@@ -13,6 +14,7 @@ from local_assistant.core.diagnostics import collect_diagnostics
 from local_assistant.core.paths import AppPaths
 from local_assistant.core.settings import load_settings
 from local_assistant.core.store import SessionStore
+from local_assistant.core.support import event, install_exception_hook
 from local_assistant.core.targets import TargetRequest
 from local_assistant.ui.main_window import MainWindow
 from local_assistant.windows.ipc import InstanceGate
@@ -27,6 +29,8 @@ def launch(request: TargetRequest, smoke_report: Path | None = None,
     gate = None
     store = None
     logger = None
+    previous_hook = None
+    window = None
     try:
         paths = AppPaths(Path(temp.name)) if temp else (
             AppPaths(data_dir) if data_dir else AppPaths.default()
@@ -37,10 +41,11 @@ def launch(request: TargetRequest, smoke_report: Path | None = None,
             if gate.forward(request):
                 return 0
             raise OSError("An existing assistant instance did not acknowledge the selection.")
+        logger = configure_logging(paths.root / "logs")
+        previous_hook = install_exception_hook()
+        logger.info("Application started")
         settings = load_settings(paths.settings)
         store = SessionStore(paths.database)
-        logger = configure_logging(paths.root / "logs")
-        logger.info("Application started")
         window = MainWindow(paths, settings, store)
         # Bare dashboard launches focus the existing window instead of creating empty tabs.
         def receive(incoming: TargetRequest) -> None:
@@ -72,7 +77,8 @@ def launch(request: TargetRequest, smoke_report: Path | None = None,
 
             QTimer.singleShot(0, finish)
         return app.exec()
-    except (OSError, ValueError, sqlite3.Error):
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        event("APPLICATION_START_FAILED", exc)
         if smoke_report:
             smoke_report.write_text(
                 json.dumps({"ok": False, "error": "Application initialization failed"}),
@@ -82,10 +88,14 @@ def launch(request: TargetRequest, smoke_report: Path | None = None,
             QMessageBox.critical(
                 None, "Local Assistant",
                 "Unable to initialize or contact Local Assistant. Existing data was not "
-                "reset. Check the local data folder and whether another instance is running.",
+                "reset. Run run.bat --support-report to collect available diagnostics.",
             )
         return 1
     finally:
+        if window is not None and not window.engine.closed:
+            window.engine.close()
+        if previous_hook is not None:
+            sys.excepthook = previous_hook
         if gate is not None:
             gate.close()
         if store is not None:
