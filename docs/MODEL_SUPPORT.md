@@ -1,0 +1,34 @@
+# Model support and performance
+
+## Supported deployment
+External llama-server, discovered with PATH first then explicit path. No model bundled or automatically downloaded. Target CPU-only Windows laptop and GPU desktop; actual backend depends on the user's llama-server build and drivers. Optional existing/remote endpoint is user configured; only managed child may be stopped.
+
+## Model selection
+- Parse bounded GGUF headers/metadata without loading weights. Recognize split shards; validate complete set and select appropriate first shard for installed server.
+- Scan same directory for projector candidates using filename and metadata; reject known mismatches, rank architecture/model identity, quantization clues and explicit known mapping. Generic mmproj filenames alone are insufficient.
+- Auto-select only a unique strong candidate; show ambiguity and allow explicit override or text-only use. Persist by model/projector fingerprint, invalidate when changed. Start and probe actual vision capability; failure offers manual selection/text-only fallback.
+- Missing or unplugged model drive gives actionable message. Never copy models into AppData.
+
+## Server lifecycle
+Use installed --help/version and capability probes, not hardcoded assumptions. Construct argv with explicit executable, selected model, projector if appropriate, loopback host, available port and supported settings. No shell. Capture bounded logs, poll health with timeout, inspect actual API behavior. Verify response stream and vision probe; detect cancellation semantics. Own process handle/job, stop only owned process. Handle port races, orphan recovery, crash and idle unload. PyInstaller external subprocess must receive appropriate restored DLL/search environment.
+Use supported OpenAI-compatible chat endpoint where available; image content encoding and structured output vary by version/model. Separate capability flags and report unsupported controls.
+
+## Defaults (starting points, not guarantees)
+| Setting | Modest CPU | GPU/advanced |
+|---|---|---|
+| Preferred model class | 2–4B, optionally 1–2B | User-selected |
+| Context | 4096, adjust after probe | User-selected within memory limits |
+| GPU layers | 0 | Auto/max practical |
+| Projector | CPU when supported | GPU if supported |
+| Parallel generations | 1 | Configurable after validation |
+| Reasoning | Off when supported | Configurable |
+| Index priority | Low; yield to chat | Configurable |
+| Image size | Adaptive, preserve detail for OCR | Configurable |
+
+CPU threads based on actual hardware; reserve RAM for Windows and other apps. Expose batch, context, KV cache type, flash attention, mmap, GPU/device selection, offload, sampling, max tokens, reasoning, timeout and idle options only when supported; safe advanced argument validation. Profiles persist settings and capability results. Warn on excessive memory/context; do not silently launch a second model.
+
+## Small model design
+Python handles metadata, file discovery, deterministic routing, search, filtering, provenance, token budget and policy. Native function calling or JSON planning optional; validate outputs, limit retries, fall back to deterministic evidence. Small context receives ranked compact facts, chunk excerpts and history summary, not entire directories. Use server tokenizer if supported, conservative estimates otherwise. Reserve output budget and show truncation. Text-only model gets OCR/accessibility/metadata alternatives, never fabricated image understanding.
+
+## Benchmarks and evaluation
+Probe text, vision (if selected), structured JSON, optional tool calling, prompt and generation speed, image latency, RAM/VRAM when measurable, context limits. Report actual model/build/hardware and uncertainties. Size does not guarantee accuracy; test teaching, source grounding and refusal to invent evidence with small CPU models. Schedule one inference at a time by default and yield background work between units.
